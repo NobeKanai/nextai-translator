@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import _ from 'underscore'
 import { Tabs, Tab, StyledTabList, StyledTabPanel } from 'baseui-sd/tabs-motion'
 import icon from '../assets/images/icon-large.png'
@@ -20,7 +20,7 @@ import { createUseStyles } from 'react-jss'
 import clsx from 'clsx'
 import { ISettings, IThemedStyleProps, ThemeType } from '../types'
 import { useTheme } from '../hooks/useTheme'
-import { IoCloseCircle, IoRefreshSharp, IoSettingsOutline, IoSyncOutline } from 'react-icons/io5'
+import { IoCloseCircle, IoSettingsOutline, IoSyncOutline } from 'react-icons/io5'
 import { useTranslation } from 'react-i18next'
 import AppConfig from '../../../package.json'
 import { useSettings } from '../hooks/useSettings'
@@ -28,13 +28,12 @@ import { IoIosSave } from 'react-icons/io'
 import { useThemeType } from '../hooks/useThemeType'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { GlobalSuspense } from './GlobalSuspense'
-import { Provider, engineIcons, getEngine } from '../engines'
-import { IModel } from '../engines/interfaces'
+import { Provider, engineIcons } from '../engines'
+import { APIModelSelector } from './APIModelSelector'
 import { BsKeyboard } from 'react-icons/bs'
 import { Cell, Grid } from 'baseui-sd/layout-grid'
 import Toaster from './Toaster'
 import { builtinActionModes, CUSTOM_MODEL_ID } from '../constants'
-import { sortModelOptions } from './model-option-filter'
 import useResizeObserver from 'use-resize-observer'
 import NumberInput from './NumberInput'
 import { WebDAVSettings } from './WebDAVSettings'
@@ -44,9 +43,10 @@ import { applyWebDAVChanges, getWebDAVState, withWebDAVLock } from '../webdav-sc
 import {
     getRecommendedOpenAIAPIPath,
     OPENAI_CHAT_COMPLETIONS_API_PATH,
-    OPENAI_PREFERRED_DEFAULT_MODEL,
     OPENAI_RESPONSES_API_PATH,
 } from '../openai-api-path'
+
+export { APIModelSelector }
 
 const langOptions: Value = supportedLanguages.reduce((acc, [id, label]) => {
     return [
@@ -260,183 +260,6 @@ function Ii18nSelector({ value, onChange, onBlur }: Ii18nSelectorProps) {
             }}
             options={options}
         />
-    )
-}
-
-interface APIModelSelectorProps {
-    currentProvider: Provider
-    provider: Provider
-    apiKey?: string
-    value?: string
-    onChange?: (value: string) => void
-    onBlur?: () => void
-}
-
-interface APIModelOption {
-    id: string
-    name: string
-    description?: string
-}
-
-export function APIModelSelector({
-    currentProvider,
-    provider,
-    apiKey,
-    value,
-    onChange,
-    onBlur,
-}: APIModelSelectorProps) {
-    const { t } = useTranslation()
-    const { theme } = useTheme()
-    const [isLoading, setIsLoading] = useState(false)
-    const [options, setOptions] = useState<APIModelOption[]>([])
-    const [errMsg, setErrMsg] = useState<string>()
-    const [refreshFlag, refresh] = useReducer((x: number) => x + 1, 0)
-
-    useEffect(() => {
-        let current = true
-        setErrMsg('')
-        setOptions([])
-        setIsLoading(false)
-        if (provider !== currentProvider) {
-            return
-        }
-        const engine = getEngine(provider)
-        setIsLoading(true)
-        ;(async () => {
-            try {
-                const models = await engine.listModels(apiKey)
-                if (!current) return
-                setOptions(
-                    models.map((model: IModel) => ({
-                        id: model.id,
-                        name: model.name,
-                        description: model.description,
-                    }))
-                )
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            } catch (e: any) {
-                if (!current) return
-                setErrMsg(e.message)
-            } finally {
-                if (current) setIsLoading(false)
-            }
-        })()
-        return () => {
-            current = false
-        }
-    }, [apiKey, currentProvider, provider, refreshFlag])
-
-    useEffect(() => {
-        if (provider !== currentProvider || options.length === 0 || value) {
-            return
-        }
-        const optionIDs = options.map((option) => option.id)
-        const fallback =
-            provider === 'OpenAI' && optionIDs.includes(OPENAI_PREFERRED_DEFAULT_MODEL)
-                ? OPENAI_PREFERRED_DEFAULT_MODEL
-                : optionIDs.find((id) => id !== CUSTOM_MODEL_ID) ?? optionIDs[0]
-        if (fallback) {
-            onChange?.(fallback)
-        }
-    }, [currentProvider, onChange, options, provider, value])
-
-    const ordered = useMemo(() => sortModelOptions(options), [options])
-    const selectOptions = useMemo(() => {
-        const list = ordered.map((option) => ({
-            id: option.id,
-            label: option.name,
-            description: option.description,
-        }))
-        if (value && !list.some((opt) => opt.id === value)) {
-            list.unshift({
-                id: value,
-                label: value === CUSTOM_MODEL_ID ? t('Custom Model Name') : value,
-                description: undefined,
-            })
-        }
-        return list
-    }, [ordered, t, value])
-
-    return (
-        <div>
-            <div
-                style={{
-                    display: 'flex',
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 4,
-                }}
-            >
-                <Select
-                    isLoading={isLoading}
-                    size='compact'
-                    onBlur={onBlur}
-                    searchable
-                    creatable
-                    clearable={false}
-                    placeholder={t('Search or enter a model ID')}
-                    value={
-                        value
-                            ? [
-                                  {
-                                      id: value,
-                                      label:
-                                          selectOptions.find((opt) => opt.id === value)?.label ??
-                                          (value === CUSTOM_MODEL_ID ? t('Custom Model Name') : value),
-                                  },
-                              ]
-                            : []
-                    }
-                    onChange={(params) => {
-                        const chosen = params.value[0]
-                        if (chosen?.id) {
-                            onChange?.(String(chosen.id))
-                        }
-                    }}
-                    options={selectOptions}
-                    getOptionLabel={({ option }) => (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <div style={{ fontSize: '14px', color: theme.colors.contentPrimary }}>{option?.label}</div>
-                            {option?.description && (
-                                <div style={{ fontSize: '12px', color: theme.colors.contentTertiary }}>
-                                    {option.description}
-                                </div>
-                            )}
-                        </div>
-                    )}
-                    getValueLabel={({ option }) => option.label}
-                />
-                <Button
-                    type='button'
-                    size='compact'
-                    kind='secondary'
-                    aria-label={t('Refresh models')}
-                    title={t('Refresh models')}
-                    onClick={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        refresh()
-                    }}
-                >
-                    <IoRefreshSharp size={16} />
-                </Button>
-            </div>
-            <div
-                style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 4,
-                    marginTop: errMsg ? 4 : 0,
-                }}
-            >
-                {errMsg && (
-                    <div role='alert' style={{ color: 'red', fontSize: '12px' }}>
-                        {errMsg}
-                    </div>
-                )}
-            </div>
-        </div>
     )
 }
 
