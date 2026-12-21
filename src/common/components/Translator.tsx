@@ -30,7 +30,6 @@ import { Button } from 'baseui-sd/button'
 import { ErrorBoundary } from 'react-error-boundary'
 import { ErrorFallback } from '../components/ErrorFallback'
 import { defaultAPIURL, exportToCsv, getAssetUrl, setSettings, isBrowserExtensionContentScript } from '../utils'
-import { beginPerfTrace, finishPerfTrace, markPerfOnce } from '../perf'
 import { InnerSettings } from './Settings'
 import { containerID, popupCardInnerContainerId, zIndex } from '../../browser-extension/content_script/consts'
 import Dropzone from 'react-dropzone'
@@ -818,11 +817,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
 
     useEffect(() => {
         setStoreTranslatedText(translatedText)
-        // The commit that first puts characters on screen closes the
-        // submit->visible gap of the latency trace (see ../perf).
-        if (translatedText) {
-            markPerfOnce('paint')
-        }
     }, [translatedText])
 
     useEffect(() => {
@@ -1067,8 +1061,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         }
     }, [showSettings])
 
-    const [isNotLogin, setIsNotLogin] = useState(false)
-
     /**
      * Add or remove word from collection.
      * @param remove - Remove word from collection if true, otherwise add it to collection.
@@ -1190,29 +1182,9 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                     console.error('Failed to persist history', error)
                 }
             }
-            // One trace per submit. It is closed with the trace object rather
-            // than "whatever trace is active", because an aborted request can
-            // settle after the next translation already started its own.
-            let activeTrace: ReturnType<typeof beginPerfTrace> | undefined
-            const finishTrace = (reason: string) => {
-                if (!activeTrace) {
-                    return
-                }
-                finishPerfTrace(reason, { trace: activeTrace })
-                activeTrace = undefined
-            }
             const beforeTranslate = () => {
                 historyEntryIdRef.current = null
                 lastHistoryKeyRef.current = null
-                // Everything from the user's submit to the first painted
-                // character is measured as one trace, so the next "why is this
-                // slow?" question is answered by data instead of guesses.
-                activeTrace = beginPerfTrace('translate', {
-                    mode: actionMode,
-                    provider: translateDeps.provider ?? settings.provider,
-                    target: translateDeps.targetLang,
-                    chars: text.length,
-                })
                 let actionStr = actionStrItem.beforeStr
                 if (actionMode === 'translate' && sourceLang === targetLang) {
                     actionStr = 'Polishing...'
@@ -1261,7 +1233,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                 const cachedText = cachedValue as string
                 afterTranslate('stop')
                 setTranslatedText(cachedText)
-                finishTrace('cache-hit')
                 void persistHistory(cachedText)
                 return
             }
@@ -1274,12 +1245,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                     text,
                     detectFrom: sourceLang,
                     detectTo: targetLang,
-                    onStatusCode: (statusCode) => {
-                        if (signal.aborted) {
-                            return
-                        }
-                        setIsNotLogin(statusCode === 401 || statusCode === 403 || statusCode === 422)
-                    },
                     onMessage: async (message) => {
                         if (signal.aborted || !message.content) {
                             return
@@ -1327,7 +1292,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                             void persistHistory(result)
                             return result
                         })
-                        finishTrace(reason)
                     },
                     onError: (error) => {
                         if (signal.aborted) {
@@ -1342,16 +1306,11 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                 // An aborted request is not an error.
                 if (signal.aborted || error?.name === 'AbortError') {
                     isStopped = true
-                    finishTrace('aborted')
                     return
                 }
                 setActionStr('Error')
                 setErrorMessage((error as Error).toString())
-                finishTrace('error')
             } finally {
-                // An engine that ends its stream without a finish reason still
-                // gets its trace reported instead of lingering as active.
-                finishTrace('closed')
                 if (!isStopped && translationID === translationIDRef.current) {
                     stopLoading()
                     isStopped = true
@@ -1614,23 +1573,11 @@ function InnerTranslator(props: IInnerTranslatorProps) {
             setShowSettings(true)
             return
         }
-        if (settings.provider === 'Azure' && !settings.azureAPIKeys) {
+        if (settings.provider === 'Claude' && !settings.claudeAPIKey) {
             setShowSettings(true)
             return
         }
-        if (settings.provider === 'ChatGPT' && !settings.chatgptModel) {
-            setShowSettings(true)
-            return
-        }
-        if (settings.provider === 'MiniMax' && !settings.miniMaxAPIKey) {
-            setShowSettings(true)
-            return
-        }
-        if (settings.provider === 'Moonshot' && !settings.moonshotAPIKey) {
-            setShowSettings(true)
-            return
-        }
-        if (settings.provider === 'Groq' && !settings.groqAPIKey) {
+        if (settings.provider === 'Gemini' && !settings.geminiAPIKey) {
             setShowSettings(true)
             return
         }
@@ -2494,30 +2441,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                                 </div>
                                             </Tooltip>
                                         </div>
-                                        {settings.provider === 'ChatGPT' && (
-                                            <div
-                                                style={{
-                                                    color: theme.colors.contentPrimary,
-                                                }}
-                                            >
-                                                {t('Go to the')}{' '}
-                                                <a
-                                                    target='_blank'
-                                                    href={
-                                                        settings?.i18n?.toLowerCase().includes('zh')
-                                                            ? 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/chatgpt-cn.md'
-                                                            : 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/chatgpt.md'
-                                                    }
-                                                    rel='noreferrer'
-                                                    style={{
-                                                        color: theme.colors.contentSecondary,
-                                                    }}
-                                                >
-                                                    FAQ Page
-                                                </a>{' '}
-                                                {t('to get the solutions.')}
-                                            </div>
-                                        )}
                                     </>
                                 ) : (
                                     <div
@@ -2727,66 +2650,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                                 <CopyButton text={translatedText} styles={styles}></CopyButton>
                                             </div>
                                         )}
-                                    </div>
-                                )}
-                                {isNotLogin && settings?.provider === 'ChatGPT' && (
-                                    <div
-                                        style={{
-                                            fontSize: '12px',
-                                            color: theme.colors.contentPrimary,
-                                        }}
-                                    >
-                                        <span>{t('Please login to ChatGPT Web')}: </span>
-                                        <a
-                                            href='https://chat.openai.com'
-                                            target='_blank'
-                                            rel='noreferrer'
-                                            style={{
-                                                color: theme.colors.contentSecondary,
-                                            }}
-                                        >
-                                            Login
-                                        </a>
-                                    </div>
-                                )}
-                                {isNotLogin && settings?.provider === 'Kimi' && (
-                                    <div
-                                        style={{
-                                            fontSize: '12px',
-                                            color: theme.colors.contentPrimary,
-                                        }}
-                                    >
-                                        <span>{t('Please login to Kimi Web')}: </span>
-                                        <a
-                                            href='https://kimi.moonshot.cn/'
-                                            target='_blank'
-                                            rel='noreferrer'
-                                            style={{
-                                                color: theme.colors.contentSecondary,
-                                            }}
-                                        >
-                                            Login
-                                        </a>
-                                    </div>
-                                )}
-                                {isNotLogin && settings?.provider === 'ChatGLM' && (
-                                    <div
-                                        style={{
-                                            fontSize: '12px',
-                                            color: theme.colors.contentPrimary,
-                                        }}
-                                    >
-                                        <span>{t('Please login to ChatGLM Web')}: </span>
-                                        <a
-                                            href='https://chatglm.cn/'
-                                            target='_blank'
-                                            rel='noreferrer'
-                                            style={{
-                                                color: theme.colors.contentSecondary,
-                                            }}
-                                        >
-                                            Login
-                                        </a>
                                     </div>
                                 )}
                             </div>

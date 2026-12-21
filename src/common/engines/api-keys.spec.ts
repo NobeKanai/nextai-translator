@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getSettings } from '../utils'
-import { Azure } from './azure'
 import { OpenAI } from './openai'
 
 vi.mock('../utils', () => ({
@@ -31,12 +30,6 @@ describe('multiple API keys', () => {
         vi.mocked(getSettings).mockResolvedValue({ apiKeys: keys } as never)
         const picked = await pickAll(() => new OpenAI().getAPIKey())
         expect(picked.every((key) => key === 'sk-a' || key === 'sk-b')).toBe(true)
-    })
-
-    it('Azure never picks an empty key from a list with a trailing comma', async () => {
-        vi.mocked(getSettings).mockResolvedValue({ azureAPIKeys: 'az-a,az-b,' } as never)
-        const picked = await pickAll(() => new Azure().getAPIKey())
-        expect(picked.every((key) => key === 'az-a' || key === 'az-b')).toBe(true)
     })
 
     it('keeps a single key and returns an empty string when none is set', async () => {

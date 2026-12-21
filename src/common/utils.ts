@@ -2,14 +2,13 @@
 import { createParser } from 'eventsource-parser'
 import { IBrowser, ISettings } from './types'
 import { getUniversalFetch } from './universal-fetch'
-import { parse as bestEffortJSONParse } from 'best-effort-json-parser'
 import {
     OPENAI_CHAT_COMPLETIONS_API_PATH,
     OPENAI_PREFERRED_DEFAULT_MODEL,
     OPENAI_RETIRED_DEFAULT_MODEL,
 } from './openai-api-path'
-import { markPerf } from './perf'
 import { settingKeys } from './settings-schema'
+import { providers } from './constants'
 import { throwIfAborted } from './abort'
 
 // Hotkeys used to be stored as 'ctrl-shift-y'; today they are 'ctrl+shift+y'.
@@ -23,14 +22,7 @@ export const defaultAPIURL = 'https://api.openai.com'
 export const defaultAPIURLPath = OPENAI_CHAT_COMPLETIONS_API_PATH
 export const defaultProvider = 'OpenAI'
 export const defaultAPIModel = OPENAI_PREFERRED_DEFAULT_MODEL
-
-export const defaultChatGPTAPIAuthSessionAPIURL = 'https://chat.openai.com/api/auth/session'
-export const defaultChatGPTWebAPI = 'https://chat.openai.com/backend-api'
 export const defaultGeminiAPIURL = 'https://generativelanguage.googleapis.com'
-// MiniMax serves the same API from two hosts; API keys only work on the host of the platform that issued them.
-export const miniMaxGlobalAPIURL = 'https://api.minimax.io'
-export const miniMaxChinaAPIURL = 'https://api.minimaxi.com'
-export const defaultChatGPTModel = 'text-davinci-002-render-sha'
 
 export const defaultAutoTranslate = false
 export const defaultTargetLanguage = 'zh-Hans'
@@ -41,15 +33,6 @@ export const defaulti18n = 'en'
 export async function getApiKey(): Promise<string> {
     const settings = await getSettings()
     const apiKeys = (settings.apiKeys ?? '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-    return apiKeys[Math.floor(Math.random() * apiKeys.length)] ?? ''
-}
-
-export async function getAzureApiKey(): Promise<string> {
-    const settings = await getSettings()
-    const apiKeys = (settings.azureAPIKeys ?? '')
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean)
@@ -85,7 +68,7 @@ export async function getSettings(): Promise<ISettings> {
         // serving the name, so leave those alone (#1963).
         settings.apiModel = defaultAPIModel
     }
-    if (!settings.provider) {
+    if (!settings.provider || !(providers as readonly string[]).includes(settings.provider)) {
         settings.provider = defaultProvider
     }
     if (settings.autoTranslate === undefined || settings.autoTranslate === null) {
@@ -115,46 +98,6 @@ export async function getSettings(): Promise<ISettings> {
     if (settings.tts?.provider && settings.tts.provider !== 'WebSpeech') {
         settings.tts = { ...settings.tts, provider: 'WebSpeech' }
     }
-    if (settings.provider === 'Azure') {
-        if (!settings.azureAPIKeys) {
-            settings.azureAPIKeys = settings.apiKeys
-        }
-        if (!settings.azureAPIURL) {
-            settings.azureAPIURL = settings.apiURL
-        }
-        if (!settings.azureAPIURLPath) {
-            settings.azureAPIURLPath = settings.apiURLPath
-        }
-        if (!settings.azureAPIModel) {
-            settings.azureAPIModel = settings.apiModel
-        }
-    }
-    if (settings.provider === 'ChatGPT') {
-        if (!settings.chatgptModel) {
-            settings.chatgptModel = settings.apiModel
-        }
-    }
-    if (!settings.languageDetectionEngine) {
-        settings.languageDetectionEngine = 'baidu'
-    }
-    if (!settings.ollamaAPIURL) {
-        settings.ollamaAPIURL = 'http://127.0.0.1:11434'
-    }
-    if (!settings.miniMaxAPIModel) {
-        settings.miniMaxAPIModel = 'MiniMax-M3'
-    }
-    if (!settings.miniMaxAPIURL) {
-        settings.miniMaxAPIURL = miniMaxGlobalAPIURL
-    }
-    if (!settings.groqAPIURL) {
-        settings.groqAPIURL = 'https://api.groq.com'
-    }
-    if (!settings.groqAPIURLPath) {
-        settings.groqAPIURLPath = '/openai/v1/chat/completions'
-    }
-    if (!settings.liteLLMAPIURL) {
-        settings.liteLLMAPIURL = 'http://localhost:4000'
-    }
     if (!settings.claudeAPIURL) {
         settings.claudeAPIURL = 'https://api.anthropic.com'
     }
@@ -172,12 +115,6 @@ export async function getSettings(): Promise<ISettings> {
     }
     if (settings.iconSize === undefined || settings.iconSize === null) {
         settings.iconSize = 15
-    }
-    if (settings.azMaxWords === undefined || settings.azMaxWords === null) {
-        settings.azMaxWords = 1024
-    }
-    if (settings.ollamaModelLifetimeInMemory === undefined || settings.ollamaModelLifetimeInMemory === null) {
-        settings.ollamaModelLifetimeInMemory = '5m'
     }
     if (settings.thinkingEnabled === undefined || settings.thinkingEnabled === null) {
         settings.thinkingEnabled = false
@@ -224,8 +161,7 @@ export const isUsingOpenAIOfficialAPIEndpoint = async () => {
 }
 
 export const isUsingOpenAIOfficial = async () => {
-    const settings = await getSettings()
-    return settings.provider === 'ChatGPT' || (await isUsingOpenAIOfficialAPIEndpoint())
+    return await isUsingOpenAIOfficialAPIEndpoint()
 }
 
 // Quote a CSV field; a double quote inside it is written as two, otherwise
@@ -290,32 +226,10 @@ export async function fetchSSE(input: string, options: FetchSSEOptions) {
         onMessage,
         onError,
         onStatusCode,
-        usePartialArrayJSONParser = false,
         isJSONStream = false,
         fetcher = getUniversalFetch(),
         ...fetchOptions
     } = options
-
-    let prevArrayJSONPartial = ''
-    let prevArrayJSONPartialIndex = 0
-    const partialArrayJSONParser = async ({ value, done }: { value: string; done: boolean }) => {
-        if (done && !value) {
-            return
-        }
-
-        try {
-            const parsedResponse = bestEffortJSONParse(prevArrayJSONPartial + value)
-            prevArrayJSONPartial += value
-            parsedResponse.slice(prevArrayJSONPartialIndex).forEach((data: string) => {
-                onMessage(JSON.stringify(data))
-            })
-            prevArrayJSONPartialIndex = parsedResponse.length
-        } catch (e) {
-            console.error('streaming json parser error', e)
-            console.error('streaming json parser value', value)
-            return
-        }
-    }
 
     let prevJSONPartial = ''
     const partialJSONParser = async ({ value, done }: { value: string; done: boolean }) => {
@@ -330,9 +244,7 @@ export async function fetchSSE(input: string, options: FetchSSEOptions) {
             onMessage(JSON.stringify(parsedResponse))
             return
         } catch (e) {
-            // Not one complete object: a chunk can also carry several newline-delimited objects
-            // (Cohere), or end in the middle of one. Parsing the whole buffer as one value failed
-            // for the rest of the stream in the first case.
+            // Not one complete object: fall through to line-by-line parsing.
         }
         let pending = ''
         for (const line of buffer.split('\n')) {
@@ -344,8 +256,6 @@ export async function fetchSSE(input: string, options: FetchSSEOptions) {
                 onMessage(JSON.stringify(JSON.parse(candidate)))
                 pending = ''
             } catch (e) {
-                // Lines are cut at '\n', which JSON forbids inside a string, so joining them back
-                // without it cannot change a value.
                 pending = candidate
             }
         }
@@ -361,11 +271,8 @@ export async function fetchSSE(input: string, options: FetchSSEOptions) {
     const { signal } = fetchOptions
     throwIfAborted(signal)
 
-    markPerf('dispatch')
-
     const resp = await fetcher(input, fetchOptions)
     throwIfAborted(signal)
-    markPerf('headers')
     onStatusCode?.(resp.status)
     if (resp.status !== 200) {
         const error = await resp.json()
@@ -375,19 +282,12 @@ export async function fetchSSE(input: string, options: FetchSSEOptions) {
     }
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const reader = resp.body!.getReader()
-    // The fetcher may not end the body on abort; cancelling settles a pending
-    // read().
     const onAbort = () => {
         reader.cancel().catch(() => undefined)
     }
     signal?.addEventListener('abort', onAbort)
-    // One decoder for the whole response, and `{ stream: true }` on every
-    // chunk: a network chunk can end in the middle of a multi-byte character
-    // (any CJK text hits this constantly), and decoding each chunk in
-    // isolation turned those halves into replacement characters.
     const decoder = new TextDecoder()
     try {
-        let isFirstChunk = true
         // eslint-disable-next-line no-constant-condition
         while (true) {
             const { done, value } = await reader.read()
@@ -395,19 +295,11 @@ export async function fetchSSE(input: string, options: FetchSSEOptions) {
             if (done) {
                 break
             }
-            if (isFirstChunk) {
-                isFirstChunk = false
-                markPerf('first-byte')
-            }
             const str = decoder.decode(value, { stream: true })
             if (isJSONStream) {
                 partialJSONParser({ value: str, done })
             } else {
-                if (usePartialArrayJSONParser) {
-                    partialArrayJSONParser({ value: str, done })
-                } else {
-                    sseParser.feed(str)
-                }
+                sseParser.feed(str)
             }
         }
     } finally {
@@ -427,37 +319,10 @@ export function getAPIKeyForProvider(provider: string, settings: ISettings): str
     switch (provider) {
         case 'OpenAI':
             return settings.apiKeys
-        case 'Azure':
-            return settings.azureAPIKeys
         case 'Claude':
             return settings.claudeAPIKey
         case 'Gemini':
             return settings.geminiAPIKey
-        case 'Groq':
-            return settings.groqAPIKey
-        case 'DeepSeek':
-            return settings.deepSeekAPIKey
-        case 'Cerebras':
-            return settings.cerebrasAPIKey
-        case 'TeamoRouter':
-            return settings.teamoRouterAPIKey
-        case 'OpenRouter':
-            return settings.openRouterAPIKey
-        case 'LiteLLM':
-            return settings.liteLLMAPIKey
-        case 'Moonshot':
-            return settings.moonshotAPIKey
-        case 'MiniMax':
-            return settings.miniMaxAPIKey
-        case 'Cohere':
-            return settings.cohereAPIKey
-        case 'Kimi':
-            return settings.kimiAccessToken
-        case 'ChatGLM':
-            return settings.chatglmAccessToken
-        case 'ChatGPT':
-        case 'Ollama':
-            return undefined
         default:
             return undefined
     }

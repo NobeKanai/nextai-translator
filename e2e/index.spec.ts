@@ -149,24 +149,20 @@ test('short settings choices work as keyboard-accessible segments and persist', 
     await page.keyboard.press('ArrowRight')
     await expect(theme.getByRole('radio', { name: 'Dark' })).toBeChecked()
 
-    const detection = page.getByRole('radiogroup', { name: 'Language detection engine' })
-    await detection.getByText('Bing', { exact: true }).click()
-    await expect(detection.getByRole('radio', { name: 'Bing' })).toBeChecked()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect
         .poll(() =>
             page.evaluate(
                 () =>
                     new Promise((resolve) => {
-                        chrome.storage.sync.get(['themeType', 'languageDetectionEngine'], resolve)
+                        chrome.storage.sync.get(['themeType'], resolve)
                     })
             )
         )
-        .toEqual({ themeType: 'dark', languageDetectionEngine: 'bing' })
+        .toEqual({ themeType: 'dark' })
 
     await page.reload()
     await expect(theme.getByRole('radio', { name: 'Dark' })).toBeChecked()
-    await expect(detection.getByRole('radio', { name: 'Bing' })).toBeChecked()
 
     await page.setViewportSize({ width: 584, height: 850 })
     const appearance = page.getByRole('group', { name: 'Appearance', exact: true })
@@ -272,7 +268,7 @@ test('short settings choices work as keyboard-accessible segments and persist', 
         .first()
     await expect(checkmark).toHaveCSS('border-top-left-radius', '5px')
 
-    for (const segments of [theme, detection]) {
+    for (const segments of [theme]) {
         const geometry = await segments.evaluate((group) => {
             const bounds = group.getBoundingClientRect()
             const column = group.parentElement!.getBoundingClientRect()

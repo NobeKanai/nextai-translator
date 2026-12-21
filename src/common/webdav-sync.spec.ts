@@ -291,12 +291,11 @@ describe('WebDAV settings sync', () => {
 
     it('keeps device settings local and removes them from files uploaded by the earlier implementation', async () => {
         const server = createServer()
-        const local = { hotkey: 'Command+T', pinned: false, ollamaAPIURL: 'http://localhost:11434' }
+        const local = { hotkey: 'Command+T', pinned: false }
         await server.replace({
             fontSize: 18,
             hotkey: 'Alt+T',
             pinned: true,
-            ollamaAPIURL: 'http://localhost:8000',
         })
         const first = device(server, local)
         await first.sync()

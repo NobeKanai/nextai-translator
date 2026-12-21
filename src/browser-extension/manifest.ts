@@ -39,7 +39,7 @@ export function getManifest(browser: 'firefox' | 'chromium') {
             service_worker: 'src/browser-extension/background/index.ts',
         },
 
-        permissions: ['storage', 'contextMenus', 'webRequest', 'alarms'],
+        permissions: ['storage', 'contextMenus', 'alarms'],
 
         commands: {
             'open-popup': {
@@ -53,19 +53,9 @@ export function getManifest(browser: 'firefox' | 'chromium') {
 
         host_permissions: [
             'https://*.openai.com/',
-            'https://*.openai.azure.com/',
-            'https://*.minimax.chat/',
-            'https://*.githubusercontent.com/',
-            'https://*.baidu.com/',
-            'https://api-edge.cognitive.microsofttranslator.com/',
-            'https://*.microsoft.com/',
-            'https://*.google.com/',
+            'https://api.anthropic.com/',
             'https://*.googleapis.com/',
-            'https://*.moonshot.cn/',
-            'https://*.volces.com/',
-            'https://*.chatglm.cn/',
-            'https://*.cohere.ai/',
-            'https://*.deepseek.com/',
+            'https://*.githubusercontent.com/',
         ],
     }
 

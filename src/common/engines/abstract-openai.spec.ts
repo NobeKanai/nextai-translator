@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AbstractOpenAI } from './abstract-openai'
-import { Ollama } from './ollama'
 import { IMessageRequest } from './interfaces'
 import { fetchSSE, getSettings } from '../utils'
-import { beginPerfTrace, finishPerfTrace } from '../perf'
 
 vi.mock('../utils', () => {
     return {
@@ -494,81 +492,18 @@ describe('AbstractOpenAI', () => {
             await engine.sendMessage(req)
             expect(vi.mocked(fetchSSE)).toHaveBeenCalled()
         })
-
-        it('injects reasoning_effort:none for Ollama so thinking can be disabled (#1881)', async () => {
-            // Regression test for #1881: Ollama / LM Studio servers honor `reasoning_effort: 'none'`
-            // to turn off thinking on hybrid models like Qwen3, so the Ollama engine must keep
-            // sending it even though the conservative base default only allows GPT-5.1+.
-            vi.mocked(getSettings).mockResolvedValue({
-                thinkingEnabled: false,
-                ollamaAPIURL: 'http://localhost:11434',
-                ollamaAPIModel: 'qwen3',
-                ollamaModelLifetimeInMemory: '5m',
-            } as never)
-            const engine = new Ollama()
-            const { req } = createMessageRequest()
-
-            vi.mocked(fetchSSE).mockImplementationOnce(async (input: string, options: MockFetchSSEOptions) => {
-                expect(input).toBe('http://localhost:11434/v1/chat/completions')
-                const payload = JSON.parse(options.body as string)
-                expect(payload.model).toBe('qwen3')
-                expect(payload.reasoning_effort).toBe('none')
-                await options.onMessage(
-                    JSON.stringify({
-                        // eslint-disable-next-line camelcase
-                        choices: [{ delta: {}, finish_reason: 'stop' }],
-                    })
-                )
-            })
-
-            await engine.sendMessage(req)
-            expect(vi.mocked(fetchSSE)).toHaveBeenCalled()
-        })
-
-        it('sends the per-action model instead of the saved Ollama model', async () => {
-            // Action Model is passed as modelOverride. Ollama's request body
-            // used to ignore it and keep settings.ollamaAPIModel.
-            vi.mocked(getSettings).mockResolvedValue({
-                thinkingEnabled: false,
-                ollamaAPIURL: 'http://localhost:11434',
-                ollamaAPIModel: 'llama2',
-                ollamaModelLifetimeInMemory: '5m',
-            } as never)
-            const engine = new Ollama()
-            const { req } = createMessageRequest()
-            req.modelOverride = 'qwen3'
-
-            vi.mocked(fetchSSE).mockImplementationOnce(async (input: string, options: MockFetchSSEOptions) => {
-                expect(input).toBe('http://localhost:11434/v1/chat/completions')
-                const payload = JSON.parse(options.body as string)
-                expect(payload.model).toBe('qwen3')
-                expect(payload.keep_alive).toBe('5m')
-                await options.onMessage(
-                    JSON.stringify({
-                        // eslint-disable-next-line camelcase
-                        choices: [{ delta: {}, finish_reason: 'stop' }],
-                    })
-                )
-            })
-
-            await engine.sendMessage(req)
-            expect(vi.mocked(fetchSSE)).toHaveBeenCalled()
-        })
     })
 
-    it('leaves the perf trace alone when aborted during the request setup', async () => {
+    it('aborts without fetching when aborted during the request setup', async () => {
         vi.mocked(getSettings).mockResolvedValue({} as never)
         const engine = new TestOpenAIEngine('gpt-4o')
         const { req } = createMessageRequest()
         const controller = new AbortController()
         controller.abort()
-        const trace = beginPerfTrace('translate')
 
         await expect(engine.sendMessage({ ...req, signal: controller.signal })).rejects.toMatchObject({
             name: 'AbortError',
         })
-        expect(trace.hasMark('request')).toBe(false)
         expect(fetchSSE).not.toHaveBeenCalled()
-        finishPerfTrace('test', { silent: true })
     })
 })

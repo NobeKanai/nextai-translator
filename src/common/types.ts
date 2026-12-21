@@ -1,4 +1,3 @@
-import type { miniMaxM4ThinkingLevels } from './constants'
 import { Theme } from 'baseui-sd/theme'
 import { TranslateMode } from './translate'
 import { TTSProvider } from './tts/types'
@@ -46,38 +45,31 @@ export interface IThemedStyleProps {
     showLogo?: boolean
 }
 
-export type LanguageDetectionEngine = 'google' | 'baidu' | 'bing' | 'local'
-
 export interface ISettings {
     apiKeys: string
     apiURL: string
     apiURLPath: string
     apiModel: string
+    customModelName?: string
     provider: Provider
-    chatgptModel: string
-    azureAPIKeys: string
-    azureAPIURL: string
-    azureAPIURLPath: string
-    azureAPIModel: string
-    azMaxWords: number
-    miniMaxGroupID: string
-    miniMaxAPIKey: string
-    miniMaxAPIModel: string
-    miniMaxM4ThinkingLevel?: 'auto' | (typeof miniMaxM4ThinkingLevels)[number]
-    miniMaxAPIURL: string
     geminiAPIURL: string
     geminiAPIKey: string
     geminiAPIModel: string
-    moonshotAPIKey: string
-    moonshotAPIModel: string
-    deepSeekAPIKey: string
-    deepSeekAPIModel: string
+    claudeAPIURL: string
+    claudeAPIURLPath: string
+    claudeAPIModel: string
+    claudeAPIKey: string
+    claudeCustomModelName: string
+    claudeThinking: boolean
+    claudeThinkingLevel: 'low' | 'medium' | 'high'
+    thinkingEnabled: boolean
+    noModelsAPISupport: boolean
     autoTranslate: boolean
     defaultTranslateMode: Exclude<TranslateMode, 'big-bang'> | 'nop'
     defaultTargetLanguage: string
+    writingTargetLanguage: string
     alwaysShowIcons: boolean
     hotkey?: string
-    writingTargetLanguage: string
     themeType?: ThemeType
     i18n?: string
     tts?: {
@@ -92,43 +84,8 @@ export interface ISettings {
     selectInputElementsText?: boolean
     pinned?: boolean
     autoCollect?: boolean
-    languageDetectionEngine?: LanguageDetectionEngine
-    customModelName?: string
-    ollamaAPIURL: string
-    ollamaAPIModel: string
-    ollamaCustomModelName: string
-    ollamaModelLifetimeInMemory: string
-    thinkingEnabled: boolean
-    groqAPIURL: string
-    groqAPIURLPath: string
-    groqAPIModel: string
-    groqAPIKey: string
-    groqCustomModelName: string
-    claudeAPIURL: string
-    claudeAPIURLPath: string
-    claudeAPIModel: string
-    claudeAPIKey: string
-    claudeCustomModelName: string
-    kimiAccessToken: string
-    kimiRefreshToken: string
-    chatglmAccessToken: string
-    chatglmRefreshToken: string
-    cohereAPIKey: string
-    cohereAPIModel: string
-    cerebrasAPIKey: string
-    cerebrasAPIModel: string
-    teamoRouterAPIKey: string
-    teamoRouterAPIModel: string
-    openRouterAPIKey: string
-    openRouterAPIModel: string
-    liteLLMAPIURL: string
-    liteLLMAPIKey: string
-    liteLLMAPIModel: string
     fontSize: number
     uiFontSize: number
     iconSize: number
-    noModelsAPISupport: boolean
-    claudeThinking: boolean
-    claudeThinkingLevel: 'low' | 'medium' | 'high'
     useCompactLookup?: boolean
 }
