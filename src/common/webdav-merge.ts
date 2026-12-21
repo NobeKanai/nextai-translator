@@ -43,7 +43,6 @@ export type ConflictPreference = 'local' | 'remote'
 export type Fingerprint = (value: unknown) => Promise<string>
 
 export interface SyncBaseline {
-    salt: string
     fingerprints: Record<string, string>
 }
 

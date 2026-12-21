@@ -10,7 +10,6 @@ import {
     type ConflictPreference,
     type SettingsChanges,
     type WebDAVConnection,
-    MIN_PASSPHRASE_LENGTH,
     SyncConflict,
     SyncError,
     validateWebDAVConnection,
@@ -28,7 +27,7 @@ import {
     withWebDAVLock,
 } from '../webdav-schedule'
 
-const emptyConnection: WebDAVConnection = { url: '', username: '', password: '', passphrase: '' }
+const emptyConnection: WebDAVConnection = { url: '', username: '', password: '' }
 
 interface Props {
     disabled: boolean
@@ -56,7 +55,7 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
         ...emptyConnection,
         url: saved?.url ?? '',
         username: saved?.username ?? '',
-        ...(schedule ? { password: schedule.password, passphrase: schedule.passphrase } : draft),
+        ...(schedule ? { password: schedule.password } : draft),
     }
 
     useEffect(() => {
@@ -105,8 +104,7 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
                     active &&
                     (current.url !== url.href ||
                         current.username !== connection.username ||
-                        active.password !== connection.password ||
-                        active.passphrase !== connection.passphrase)
+                        active.password !== connection.password)
                 ) {
                     throw new SyncError('local-changed')
                 }
@@ -116,7 +114,6 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
                     ? {
                           interval: minutes,
                           password: connection.password,
-                          passphrase: connection.passphrase,
                           nextRunAt: nextWebDAVRun(minutes),
                       }
                     : active
@@ -128,7 +125,7 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
                     schedule: nextSchedule,
                     lastSuccess: Date.now(),
                 })
-                setDraft(minutes || active ? {} : { password: connection.password, passphrase: connection.passphrase })
+                setDraft(minutes || active ? {} : { password: connection.password })
                 setMessage('synced')
             })
         })
@@ -164,9 +161,6 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
     const messages: Record<string, string> = {
         'url': t('Enter an HTTPS WebDAV directory URL.'),
         'credentials': t('Enter valid WebDAV credentials.'),
-        'passphrase': t('Use an encryption passphrase of at least {{length}} characters.', {
-            length: MIN_PASSPHRASE_LENGTH,
-        }),
         'permission': t('Allow access to this WebDAV host to sync settings.'),
         'conflict': t(
             'Some settings changed on both devices. Choose which values to keep for the conflicting settings.'
@@ -178,7 +172,7 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
             status: failure?.status,
         }),
         'etag': t('This WebDAV server must return a strong ETag to update an existing settings file.'),
-        'file': t('Unable to read the settings file. Verify the encryption passphrase and file format.'),
+        'file': t('Unable to read the settings file. Verify the file format.'),
         'http': t('WebDAV returned HTTP {{status}}.', {
             status: failure?.status,
         }),
@@ -231,30 +225,10 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
                     disabled={inputsDisabled}
                 />
             </FormControl>
-            <FormControl
-                label={fieldLabel(t('Encryption passphrase'))}
-                caption={t(
-                    'Use the same passphrase of at least {{length}} characters on each device to protect API keys and settings.',
-                    {
-                        length: MIN_PASSPHRASE_LENGTH,
-                    }
-                )}
-            >
-                <Input
-                    id='webdav-passphrase'
-                    size='compact'
-                    type='password'
-                    value={connection.passphrase}
-                    onChange={(event) => edit('passphrase', event.currentTarget.value)}
-                    disabled={inputsDisabled}
-                />
-            </FormControl>
             {navigator.locks && (
                 <FormControl
                     label={fieldLabel(t('Automatic sync interval'))}
-                    caption={t(
-                        'Automatic sync stores your WebDAV password and encryption passphrase in this device’s app or browser profile.'
-                    )}
+                    caption={t('Automatic sync stores your WebDAV password in this device’s browser profile.')}
                 >
                     <Select
                         size='compact'

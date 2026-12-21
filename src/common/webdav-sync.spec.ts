@@ -1,7 +1,7 @@
 import { webcrypto } from 'node:crypto'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
-    encryptSettings,
+    serializeSettings,
     SettingsChanges,
     SettingsSnapshot,
     SyncBaseline,
@@ -18,7 +18,6 @@ const connection = {
     url: 'https://dav.example.com/config.json',
     username: 'alice',
     password: 'dav-password',
-    passphrase: 'sync passphrase',
 }
 
 function expectBasicAuth(headers: Headers) {
@@ -56,8 +55,12 @@ function createServer(formatETag = (revision: number) => `"${revision}"`) {
         get body() {
             return body
         },
-        replace: async (settings: SettingsSnapshot, passphrase = connection.passphrase) => {
-            body = await encryptSettings(settings, passphrase)
+        replace: (settings: SettingsSnapshot) => {
+            body = serializeSettings(settings)
+            revision++
+        },
+        replaceRaw: (raw: string) => {
+            body = raw
             revision++
         },
         omitETag: () => {
@@ -101,28 +104,12 @@ async function getConflict(sync: Promise<unknown>): Promise<SyncConflict> {
     return result as SyncConflict
 }
 
-async function decryptUploaded(server: ReturnType<typeof createServer>) {
-    const file = JSON.parse(server.body!)
-    const secret = await webcrypto.subtle.importKey('raw', Buffer.from(connection.passphrase), 'PBKDF2', false, [
-        'deriveKey',
-    ])
-    const key = await webcrypto.subtle.deriveKey(
-        { name: 'PBKDF2', hash: 'SHA-256', salt: Buffer.from(file.salt, 'base64'), iterations: 600000 },
-        secret,
-        { name: 'AES-GCM', length: 256 },
-        false,
-        ['decrypt']
-    )
-    const raw = await webcrypto.subtle.decrypt(
-        { name: 'AES-GCM', iv: Buffer.from(file.iv, 'base64') },
-        key,
-        Buffer.from(file.data, 'base64')
-    )
-    return JSON.parse(Buffer.from(raw).toString())
+function parseUploaded(server: ReturnType<typeof createServer>) {
+    return JSON.parse(server.body!)
 }
 
 describe('WebDAV settings sync', () => {
-    it('encrypts the complete snapshot and restores false, zero, and empty values on another device', async () => {
+    it('syncs the plaintext JSON snapshot and restores false, zero, and empty values on another device', async () => {
         const server = createServer()
         const settings = {
             apiKeys: 'test-api-key-汉字',
@@ -132,9 +119,8 @@ describe('WebDAV settings sync', () => {
             defaultTranslateMode: 'polishing',
         }
         const baseline = await device(server, settings).sync()
-        expect(JSON.stringify(baseline)).not.toMatch(/test-api-key|sync passphrase/)
         expect(baseline?.fingerprints.apiKeys).toMatch(/^[\w+/]{43}=$/)
-        expect(server.body).not.toMatch(/test-api-key|dav-password|sync passphrase|apiKeys/)
+        expect(parseUploaded(server)).toEqual(settings)
         expectBasicAuth(new Headers(server.fetch.mock.calls[0][1].headers))
         const second = device(server)
         await second.sync()
@@ -185,22 +171,20 @@ describe('WebDAV settings sync', () => {
             futureField: { keep: true },
             fontSize: 22,
         }
-        await server.replace(future)
+        server.replace(future)
         const first = device(server, { provider: 'OpenAI', apiKeys: 'valid', uiFontSize: 'invalid' })
         await first.sync()
         expect(first.local).toEqual({ provider: 'OpenAI', apiKeys: 'valid', uiFontSize: 'invalid', fontSize: 22 })
         const second = device(server, { provider: 'Gemini' })
         await second.sync()
         expect(second.local).toEqual({ provider: 'Gemini', apiKeys: 'valid', fontSize: 22 })
-        // The older clients never replace the unknown provider while writing their other settings.
-        const updated = await decryptUploaded(server)
-        expect(updated).toEqual({ ...future, apiKeys: 'valid' })
+        expect(parseUploaded(server)).toEqual({ ...future, apiKeys: 'valid' })
     })
 
     it('keeps device settings local and removes them from files uploaded by the earlier implementation', async () => {
         const server = createServer()
         const local = { hotkey: 'Command+T', pinned: false }
-        await server.replace({
+        server.replace({
             fontSize: 18,
             hotkey: 'Alt+T',
             pinned: true,
@@ -208,20 +192,17 @@ describe('WebDAV settings sync', () => {
         const first = device(server, local)
         await first.sync()
         expect(first.local).toEqual({ ...local, fontSize: 18 })
-        expect(await decryptUploaded(server)).toEqual({ fontSize: 18 })
+        expect(parseUploaded(server)).toEqual({ fontSize: 18 })
     })
 
-    it('rejects an incorrect or short passphrase without writing', async () => {
+    it('rejects malformed or non-object JSON files without writing', async () => {
         const server = createServer()
         const first = device(server, { fontSize: 15 })
-        await expect(first.sync({ connection: { ...connection, passphrase: 'short' } })).rejects.toMatchObject({
-            code: 'passphrase',
-        })
-        expect(server.fetch).not.toHaveBeenCalled()
-        await server.replace({ fontSize: 18 }, 'another passphrase')
+        server.replaceRaw('not valid json')
+        await expect(first.sync()).rejects.toMatchObject({ code: 'file' })
+        server.replaceRaw('["array-not-object"]')
         await expect(first.sync()).rejects.toMatchObject({ code: 'file' })
         expect(first.writeLocal).not.toHaveBeenCalled()
-        expect(server.fetch).toHaveBeenCalledTimes(1)
     })
 
     it('reports missing folders and wrong credentials independently', async () => {
@@ -238,7 +219,7 @@ describe('WebDAV settings sync', () => {
 
     it('requests confirmation when two existing values differ on the first sync', async () => {
         const server = createServer()
-        await server.replace({ fontSize: 19, apiKeys: 'remote-key' })
+        server.replace({ fontSize: 19, apiKeys: 'remote-key' })
         const first = device(server, { fontSize: 16, autoTranslate: true })
         const conflict = await getConflict(first.sync())
         expect(conflict.items).toEqual([{ key: 'fontSize' }])
@@ -280,7 +261,7 @@ describe('WebDAV settings sync', () => {
         const [url, update] = server.fetch.mock.calls[server.fetch.mock.calls.length - 1]
         expect(url).toBe('https://dav.jianguoyun.com/dav/nextai-translator/nextai-settings.json')
         expect(new Headers(update.headers).get('If-Match')).toBe(nutstoreTag)
-        expect(await decryptUploaded(server)).toEqual({ fontSize: 23 })
+        expect(parseUploaded(server)).toEqual({ fontSize: 23 })
     })
 
     it.each([
@@ -306,7 +287,7 @@ describe('WebDAV settings sync', () => {
         server.omitETag()
         await expect(first.sync()).rejects.toMatchObject({ code: 'etag' })
         const nextServer = createServer()
-        await nextServer.replace({ autoTranslate: false })
+        nextServer.replace({ autoTranslate: false })
         const second = device(nextServer, { fontSize: 15 })
         nextServer.rejectWrites()
         await expect(second.sync()).rejects.toMatchObject({ code: 'remote-changed' })
@@ -315,7 +296,7 @@ describe('WebDAV settings sync', () => {
 
     it('rejects a local edit during sync before applying the remote settings', async () => {
         const server = createServer()
-        await server.replace({ fontSize: 18 })
+        server.replace({ fontSize: 18 })
         const first = device(server)
         const readLocal = vi.fn().mockResolvedValueOnce({}).mockResolvedValue({ fontSize: 21 })
         await expect(first.sync({ readLocal })).rejects.toMatchObject({ code: 'local-changed' })
@@ -355,7 +336,7 @@ describe('WebDAV settings sync', () => {
             ['GET', file, null],
             ['PUT', file, '"1"'],
         ])
-        expect(await decryptUploaded(server)).toEqual({ fontSize: 18 })
+        expect(parseUploaded(server)).toEqual({ fontSize: 18 })
     })
 
     it.each([404, 409])('reports a missing base directory when MKCOL returns %i', async (status) => {

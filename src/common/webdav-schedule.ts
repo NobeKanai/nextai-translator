@@ -25,7 +25,6 @@ export interface WebDAVSyncState {
     schedule?: {
         interval: WebDAVInterval
         password: string
-        passphrase: string
         nextRunAt: number
     }
     lastSuccess?: number
@@ -104,9 +103,9 @@ export async function runScheduledWebDAV(platform: Platform, checkDeadline = fal
         if (!lock) return
         const saved = await getWebDAVState()
         if (!saved?.schedule || (checkDeadline && saved.schedule.nextRunAt > Date.now())) return
-        const { interval, password, passphrase } = saved.schedule
-        const schedule = { interval, password, passphrase, nextRunAt: nextWebDAVRun(interval) }
-        const connection = { url: saved.url, username: saved.username, password, passphrase }
+        const { interval, password } = saved.schedule
+        const schedule = { interval, password, nextRunAt: nextWebDAVRun(interval) }
+        const connection = { url: saved.url, username: saved.username, password }
         let result: WebDAVSyncState
         try {
             const baseline = await syncWebDAV(platform, connection, saved)

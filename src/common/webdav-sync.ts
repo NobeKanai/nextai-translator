@@ -16,12 +16,11 @@ export interface WebDAVConnection {
     url: string
     username: string
     password: string
-    passphrase: string
 }
 
 export interface ConflictResolution {
     preference: ConflictPreference
-    snapshot: { salt: string; local: string; remote: string }
+    snapshot: { local: string; remote: string }
 }
 
 export class SyncConflict extends Error {
@@ -51,18 +50,14 @@ export class SyncError extends Error {
     }
 }
 
-const FILE_VERSION = 1
 const MAX_FILE_BYTES = 512 * 1024
 const REQUEST_TIMEOUT_MS = 15000
 const SETTINGS_DIRECTORY = 'nextai-translator/'
 const SETTINGS_FILENAME = 'nextai-settings.json'
-export const MIN_PASSPHRASE_LENGTH = 12
 
 export function isSyncBaseline(value: unknown): value is SyncBaseline {
     return (
         isRecord(value) &&
-        typeof value.salt === 'string' &&
-        /^[A-Za-z0-9+/]{22}==$/.test(value.salt) &&
         isRecord(value.fingerprints) &&
         Object.values(value.fingerprints).every((hash) => typeof hash === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(hash))
     )
@@ -111,85 +106,28 @@ function base64(bytes: Uint8Array): string {
     return btoa(Array.from(bytes, (value) => String.fromCharCode(value)).join(''))
 }
 
-function fromBase64(value: string): Uint8Array {
-    return Uint8Array.from(atob(value), (char) => char.charCodeAt(0))
-}
-
-async function deriveKey(passphrase: string, salt: Uint8Array) {
-    const secret = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, [
-        'deriveKey',
-    ])
-    return crypto.subtle.deriveKey(
-        { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 },
-        secret,
-        { name: 'AES-GCM', length: 256 },
-        false,
-        ['encrypt', 'decrypt']
-    )
-}
-
-async function createFingerprint(passphrase: string, salt: string) {
+async function fingerprintValue(value: unknown): Promise<string> {
     const encoder = new TextEncoder()
-    const secret = await crypto.subtle.importKey('raw', encoder.encode(passphrase), 'PBKDF2', false, ['deriveKey'])
-    const key = await crypto.subtle.deriveKey(
-        { name: 'PBKDF2', hash: 'SHA-256', salt: fromBase64(salt), iterations: 600000 },
-        secret,
-        { name: 'HMAC', hash: 'SHA-256', length: 256 },
-        false,
-        ['sign']
+    const canonical = JSON.stringify(value, (_key, item: unknown) =>
+        isRecord(item)
+            ? Object.fromEntries(
+                  Object.keys(item)
+                      .sort()
+                      .map((name) => [name, item[name]])
+              )
+            : item
     )
-    return async (value: unknown) => {
-        const canonical = JSON.stringify(value, (_key, item: unknown) =>
-            isRecord(item)
-                ? Object.fromEntries(
-                      Object.keys(item)
-                          .sort()
-                          .map((name) => [name, item[name]])
-                  )
-                : item
-        )
-        const digest = await crypto.subtle.sign('HMAC', key, encoder.encode(canonical))
-        return base64(new Uint8Array(digest))
-    }
+    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(canonical))
+    return base64(new Uint8Array(digest))
 }
 
-export async function encryptSettings(settings: SettingsSnapshot, passphrase: string): Promise<string> {
-    const salt = crypto.getRandomValues(new Uint8Array(16))
-    const iv = crypto.getRandomValues(new Uint8Array(12))
-    const key = await deriveKey(passphrase, salt)
-    const ciphertext = await crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv },
-        key,
-        new TextEncoder().encode(JSON.stringify(settings))
-    )
-    return JSON.stringify({
-        version: FILE_VERSION,
-        salt: base64(salt),
-        iv: base64(iv),
-        data: base64(new Uint8Array(ciphertext)),
-    })
+export function serializeSettings(settings: SettingsSnapshot): string {
+    return JSON.stringify(settings, null, 2)
 }
 
-async function decryptSettings(body: string, passphrase: string): Promise<SettingsSnapshot> {
+function parseSettings(body: string): SettingsSnapshot {
     try {
-        const file: unknown = JSON.parse(body)
-        if (
-            !isRecord(file) ||
-            file.version !== FILE_VERSION ||
-            typeof file.salt !== 'string' ||
-            typeof file.iv !== 'string' ||
-            typeof file.data !== 'string'
-        ) {
-            throw new Error()
-        }
-        const salt = fromBase64(file.salt)
-        const iv = fromBase64(file.iv)
-        if (salt.length !== 16 || iv.length !== 12) {
-            throw new Error()
-        }
-        const key = await deriveKey(passphrase, salt)
-        const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, fromBase64(file.data))
-        const settings: unknown = JSON.parse(new TextDecoder().decode(plaintext))
+        const settings: unknown = JSON.parse(body)
         if (!isRecord(settings)) {
             throw new Error()
         }
@@ -260,9 +198,6 @@ async function withResponse<T>(
 
 export function validateWebDAVConnection(connection: WebDAVConnection): URL {
     const address = webdavURL(connection.url)
-    if ([...connection.passphrase.trim()].length < MIN_PASSPHRASE_LENGTH) {
-        throw new SyncError('passphrase')
-    }
     if (connection.username.includes(':') || (!connection.username && connection.password)) {
         throw new SyncError('credentials')
     }
@@ -301,16 +236,13 @@ export async function synchronizeSettings({
             throw new SyncError('http', response.status)
         }
         return {
-            remote: await decryptSettings(await readFile(response), connection.passphrase),
+            remote: parseSettings(await readFile(response)),
             etag: response.headers.get('ETag'),
         }
     })
-    const salt = baseline?.salt ?? resolution?.snapshot.salt ?? base64(crypto.getRandomValues(new Uint8Array(16)))
-    const fingerprint = await createFingerprint(connection.passphrase, salt)
     const snapshot = {
-        salt,
-        local: await fingerprint(local),
-        remote: await fingerprint({ remote, etag }),
+        local: await fingerprintValue(local),
+        remote: await fingerprintValue({ remote, etag }),
     }
     if (resolution && !isEqual(resolution.snapshot, snapshot)) {
         throw new SyncError('conflict-changed')
@@ -318,7 +250,7 @@ export async function synchronizeSettings({
     const { merged, changes, conflicts, fingerprints } = await mergeSettings({
         local,
         remote: remote ?? {},
-        fingerprint,
+        fingerprint: fingerprintValue,
         baseline,
         preference: resolution?.preference,
     })
@@ -334,8 +266,8 @@ export async function synchronizeSettings({
         if (remote && !canUpdateWithETag(etag, address)) {
             throw new SyncError('etag')
         }
-        const body = await encryptSettings(merged, connection.passphrase)
-        if (body.length > MAX_FILE_BYTES) {
+        const body = serializeSettings(merged)
+        if (new TextEncoder().encode(body).byteLength > MAX_FILE_BYTES) {
             throw new SyncError('size')
         }
         const upload = () =>
@@ -392,5 +324,5 @@ export async function synchronizeSettings({
         }
         await writeLocal(changes)
     }
-    return { salt, fingerprints }
+    return { fingerprints }
 }

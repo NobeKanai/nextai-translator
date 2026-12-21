@@ -1,5 +1,4 @@
-import { webcrypto } from 'node:crypto'
-import { encryptSettings } from '../src/common/webdav-sync'
+import { serializeSettings } from '../src/common/webdav-sync'
 import { expect, test } from './fixtures'
 import { getOptionsPageUrl } from './common'
 
@@ -13,7 +12,6 @@ test('uploads and restores WebDAV settings from the extension options', async ({
         directoryExists = true
         await route.fulfill({ status: 201 })
     })
-    const passphrase = 'browser test passphrase'
     let uploaded: string | undefined
     let remote: string | undefined
     let revision = 0
@@ -42,27 +40,15 @@ test('uploads and restores WebDAV settings from the extension options', async ({
     await page.goto(getOptionsPageUrl(extensionId))
     await page.getByRole('tab', { name: 'Sync', exact: true }).click()
     await page.locator('#webdav-url').fill(url)
-    await page.locator('#webdav-passphrase').fill(passphrase)
     await page.getByRole('button', { name: 'Sync now' }).click()
     await expect(page.getByRole('status')).toHaveText('Settings synced.')
-    expect(JSON.parse(uploaded!)).toMatchObject({
-        version: 1,
-        salt: expect.any(String),
-        iv: expect.any(String),
-        data: expect.any(String),
+    expect(typeof JSON.parse(uploaded!)).toBe('object')
+
+    remote = serializeSettings({
+        autoTranslate: false,
+        fontSize: 23,
+        defaultTranslateMode: 'polishing',
     })
-    // Node 18 does not expose Web Crypto globally by default.
-    if (!globalThis.crypto) {
-        Object.defineProperty(globalThis, 'crypto', { value: webcrypto })
-    }
-    remote = await encryptSettings(
-        {
-            autoTranslate: false,
-            fontSize: 23,
-            defaultTranslateMode: 'polishing',
-        },
-        passphrase
-    )
     revision++
 
     await page.getByRole('button', { name: 'Sync now' }).click()
@@ -108,17 +94,11 @@ test('requests permission for a new WebDAV host before making a network request'
     })
     await page.getByRole('tab', { name: 'Sync', exact: true }).click()
     await page.locator('#webdav-url').fill(url)
-    await page.locator('#webdav-passphrase').fill('short')
-    await page.getByRole('button', { name: 'Sync now' }).click()
-    await expect(page.getByRole('status')).toHaveText('Use an encryption passphrase of at least 12 characters.')
-    await expect(page.locator('html')).not.toHaveAttribute('data-webdav-requested-origins', /./)
     await page.locator('#webdav-username').fill('invalid:username')
-    await page.locator('#webdav-passphrase').fill('browser test passphrase')
     await page.getByRole('button', { name: 'Sync now' }).click()
     await expect(page.getByRole('status')).toHaveText('Enter valid WebDAV credentials.')
     await expect(page.locator('html')).not.toHaveAttribute('data-webdav-requested-origins', /./)
     await page.locator('#webdav-username').fill('')
-    await page.locator('#webdav-passphrase').fill('browser test passphrase')
     await page.getByRole('button', { name: 'Sync now' }).click()
     await expect(page.getByRole('status')).toHaveText('Allow access to this WebDAV host to sync settings.')
     await expect(page.locator('html')).toHaveAttribute('data-webdav-requested-origins', JSON.stringify(origins))
@@ -131,7 +111,6 @@ test('syncs on a background alarm, reports conflicts, and disables the schedule'
     extensionId,
 }) => {
     const url = 'https://api.openai.com/automatic-settings.json'
-    const passphrase = 'browser test passphrase'
     const alarmName = 'webdav-settings-sync'
     const optionsURL = getOptionsPageUrl(extensionId)
     const [worker] = context.serviceWorkers()
@@ -147,7 +126,6 @@ test('syncs on a background alarm, reports conflicts, and disables the schedule'
     await page.goto(optionsURL)
     await page.getByRole('tab', { name: 'Sync', exact: true }).click()
     await page.locator('#webdav-url').fill(url)
-    await page.locator('#webdav-passphrase').fill(passphrase)
     const intervals = page.getByRole('radiogroup', { name: 'Automatic sync interval' })
     await expect(intervals.getByRole('radio', { name: 'Off' })).toBeChecked()
     await intervals.getByText('15 min', { exact: true }).click()
@@ -165,9 +143,8 @@ test('syncs on a background alarm, reports conflicts, and disables the schedule'
     await expect.poll(async () => (await alarm()).periodInMinutes).toBe(30)
     await page.close()
 
-    if (!globalThis.crypto) Object.defineProperty(globalThis, 'crypto', { value: webcrypto })
     const sendRemoteOnAlarm = async (fontSize: number) => {
-        const body = await encryptSettings({ fontSize }, passphrase)
+        const body = serializeSettings({ fontSize })
         await worker.evaluate(
             ({ url, body, alarmName }) => {
                 const fetch = globalThis.fetch
@@ -205,7 +182,6 @@ test('syncs on a background alarm, reports conflicts, and disables the schedule'
     await expect.poll(alarm).toBeUndefined()
     await reopened.reload()
     await reopened.getByRole('tab', { name: 'Sync', exact: true }).click()
-    await expect(reopened.locator('#webdav-passphrase')).toHaveValue('')
     await expect(reopened.locator('#webdav-url')).toHaveValue(url)
     await expect(reopened.getByRole('radio', { name: 'Off' })).toBeChecked()
 })
