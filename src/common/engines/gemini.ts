@@ -4,7 +4,6 @@ import { getUniversalFetch } from '../universal-fetch'
 import { fetchSSE, getBrowser, getSettings } from '../utils'
 import { AbstractEngine } from './abstract-engine'
 import { IMessageRequest, IModel } from './interfaces'
-import qs from 'qs'
 
 const SAFETY_SETTINGS = [
     {
@@ -126,7 +125,8 @@ export class Gemini extends AbstractEngine {
         const geminiAPIURL = settings.geminiAPIURL
         const url =
             urlJoin(geminiAPIURL, '/v1beta/models') +
-            qs.stringify({ key: apiKey, pageSize: 1000 }, { addQueryPrefix: true })
+            '?' +
+            new URLSearchParams({ key: apiKey, pageSize: '1000' }).toString()
         const fetcher = getUniversalFetch()
         const resp = await fetcher(url, {
             method: 'GET',
@@ -183,7 +183,8 @@ export class Gemini extends AbstractEngine {
         const model = req.modelOverride || (await this.getModel())
         const url =
             urlJoin(geminiAPIURL, '/v1beta/models/', `${model}:streamGenerateContent`) +
-            qs.stringify({ key: apiKey, alt: 'sse' }, { addQueryPrefix: true })
+            '?' +
+            new URLSearchParams({ key: apiKey, alt: 'sse' }).toString()
         const headers = {
             'Content-Type': 'application/json',
             'User-Agent':

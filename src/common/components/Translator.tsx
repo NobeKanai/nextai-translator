@@ -44,12 +44,10 @@ import { GlobalSuspense } from './GlobalSuspense'
 import LogoWithText, { type LogoWithTextRef } from './LogoWithText'
 import Toaster from './Toaster'
 import { useDeepCompareCallback } from 'use-deep-compare'
-import { useTranslatorStore, setStoreTranslatedText, setStoreIsTranslating } from '../store'
+import { useTranslatorStore, setStoreTranslatedText, setStoreIsTranslating, setStoreShowSettings } from '../store'
 import { Provider, engineIcons, getEngine, providerToEngine } from '../engines'
 import { builtinActionModes } from '../constants'
 import color from 'color'
-import { useAtom } from 'jotai'
-import { showSettingsAtom } from '../store/setting'
 
 const cache = new LRUCache({
     max: 500,
@@ -365,7 +363,8 @@ export function Translator(props: ITranslatorProps) {
 }
 
 function InnerTranslator(props: IInnerTranslatorProps) {
-    const [showSettings, setShowSettings] = useAtom(showSettingsAtom)
+    const showSettings = useTranslatorStore((state) => state.showSettings)
+    const setShowSettings = setStoreShowSettings
 
     useEffect(() => {
         setShowSettings(props.showSettings ?? false)
