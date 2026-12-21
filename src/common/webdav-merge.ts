@@ -26,6 +26,7 @@ export const webdavSettingKeys = [
     'defaultTranslateMode',
     'defaultTargetLanguage',
     'writingTargetLanguage',
+    'preferredLanguages',
     'themeType',
     'i18n',
     'selectInputElementsText',

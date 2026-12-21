@@ -257,5 +257,7 @@
     "Model list": "Model listesi",
     "Search or enter a model ID": "Model kimliği ara veya gir",
     "Refresh models": "Model listesini yenile",
-    "Use {{model}}": "{{model}} kullan"
+    "Use {{model}}": "{{model}} kullan",
+    "Dropdown languages": "Açılır menü dilleri",
+    "Select the languages shown in the translator dropdown menus.": "Çevirici dil açılır menülerinde gösterilecek dilleri seçin."
 }

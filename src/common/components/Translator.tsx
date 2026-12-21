@@ -12,6 +12,7 @@ import { TbArrowsExchange } from 'react-icons/tb'
 import { MdHistory, MdOutlineGTranslate, MdOutlineSummarize, MdPalette } from 'react-icons/md'
 import {
     detectLang,
+    getFilteredLanguages,
     getLangConfig,
     pickTranslateAutoTargetLang,
     sourceLanguages,
@@ -20,7 +21,7 @@ import {
 } from '../lang'
 import { translate, TranslateMode } from '../translate'
 import { Select, Value, Option } from 'baseui-sd/select'
-import { RxCross2, RxReload, RxStop } from 'react-icons/rx'
+import { RxEraser, RxReload, RxStop } from 'react-icons/rx'
 import { clsx } from 'clsx'
 import { Button } from 'baseui-sd/button'
 import { ErrorBoundary } from 'react-error-boundary'
@@ -69,8 +70,6 @@ function genLangOptions(langs: [LangCode, string][]): Value {
         ]
     }, [] as Value)
 }
-const sourceLangOptions = genLangOptions(sourceLanguages)
-const targetLangOptions = genLangOptions(targetLanguages)
 
 const modeIcons: Record<TranslateMode, IconType> = {
     translate: MdOutlineGTranslate,
@@ -178,11 +177,39 @@ const useStyles = createUseStyles({
         display: 'flex',
         flexDirection: 'column',
     }),
-    'popupCardEditorContainer': {
-        display: 'flex',
-        flexDirection: 'column',
-        padding: '16px',
-    },
+    'popupCardEditorContainer': (props: IThemedStyleProps) => ({
+        'display': 'flex',
+        'flexDirection': 'column',
+        'padding': '16px',
+        '& textarea::-webkit-scrollbar': {
+            width: '6px',
+            height: '6px',
+        },
+        '& textarea::-webkit-scrollbar-button': {
+            display: 'none',
+            width: 0,
+            height: 0,
+        },
+        '& textarea::-webkit-scrollbar-track': {
+            background: 'transparent',
+        },
+        '& textarea::-webkit-scrollbar-thumb': {
+            backgroundColor: props.themeType === 'dark' ? 'rgba(255, 255, 255, 0.25)' : 'rgba(0, 0, 0, 0.22)',
+            borderRadius: '3px',
+        },
+        '& textarea::-webkit-scrollbar-thumb:hover': {
+            backgroundColor: props.themeType === 'dark' ? 'rgba(255, 255, 255, 0.4)' : 'rgba(0, 0, 0, 0.38)',
+        },
+        '@supports not selector(::-webkit-scrollbar)': {
+            '& textarea': {
+                scrollbarWidth: 'thin',
+                scrollbarColor:
+                    props.themeType === 'dark'
+                        ? 'rgba(255, 255, 255, 0.25) transparent'
+                        : 'rgba(0, 0, 0, 0.22) transparent',
+            },
+        },
+    }),
     'popupCardTranslatedContainer': (props: IThemedStyleProps) => ({
         'position': 'relative',
         'padding': '26px 16px 16px 16px',
@@ -235,6 +262,32 @@ const useStyles = createUseStyles({
         '& > div': {
             width: '100%',
         },
+        '&::-webkit-scrollbar': {
+            width: '6px',
+            height: '6px',
+        },
+        '&::-webkit-scrollbar-button': {
+            display: 'none',
+            width: 0,
+            height: 0,
+        },
+        '&::-webkit-scrollbar-track': {
+            background: 'transparent',
+        },
+        '&::-webkit-scrollbar-thumb': {
+            backgroundColor: props.themeType === 'dark' ? 'rgba(255, 255, 255, 0.25)' : 'rgba(0, 0, 0, 0.22)',
+            borderRadius: '3px',
+        },
+        '&::-webkit-scrollbar-thumb:hover': {
+            backgroundColor: props.themeType === 'dark' ? 'rgba(255, 255, 255, 0.4)' : 'rgba(0, 0, 0, 0.38)',
+        },
+        '@supports not selector(::-webkit-scrollbar)': {
+            scrollbarWidth: 'thin',
+            scrollbarColor:
+                props.themeType === 'dark'
+                    ? 'rgba(255, 255, 255, 0.25) transparent'
+                    : 'rgba(0, 0, 0, 0.22) transparent',
+        },
     }),
     'errorMessage': {
         'display': 'flex',
@@ -259,26 +312,6 @@ const useStyles = createUseStyles({
         display: 'flex',
         paddingTop: '6px',
         paddingBottom: '6px',
-    }),
-    'clearInputButton': (props: IThemedStyleProps) => ({
-        'position': 'absolute',
-        'top': '4px',
-        'right': '4px',
-        'zIndex': 1,
-        'display': 'flex',
-        'alignItems': 'center',
-        'justifyContent': 'center',
-        'width': '24px',
-        'height': '24px',
-        'padding': 0,
-        'border': 'none',
-        'borderRadius': '4px',
-        'background': 'transparent',
-        'color': props.theme.colors.contentTertiary,
-        'cursor': 'pointer',
-        '&:hover': {
-            color: props.theme.colors.contentPrimary,
-        },
     }),
     'enterHint': {
         color: '#999',
@@ -608,6 +641,14 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     }, [])
     const [sourceLang, setSourceLang] = useState<LangCode>('en')
     const [targetLang, setTargetLang] = useState<LangCode>()
+    const sourceLangOptions = useMemo(
+        () => genLangOptions(getFilteredLanguages(sourceLanguages, settings.preferredLanguages, sourceLang)),
+        [settings.preferredLanguages, sourceLang]
+    )
+    const targetLangOptions = useMemo(
+        () => genLangOptions(getFilteredLanguages(targetLanguages, settings.preferredLanguages, targetLang)),
+        [settings.preferredLanguages, targetLang]
+    )
     useEffect(() => {
         targetLangRef.current = targetLang
     }, [targetLang])
@@ -1194,88 +1235,73 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                     </div>
                     <div className={styles.popupCardContentContainer}>
                         <div ref={editorContainerRef} className={styles.popupCardEditorContainer}>
-                            <div style={{ position: 'relative' }}>
-                                {!!editableText && (
-                                    <button
-                                        type='button'
-                                        className={styles.clearInputButton}
-                                        aria-label={t('Clear input')}
-                                        title={t('Clear input')}
-                                        onClick={clearInput}
-                                    >
-                                        <RxCross2 size={16} />
-                                    </button>
-                                )}
-                                <Textarea
-                                    inputRef={editorRef}
-                                    autoFocus={props.autoFocus}
-                                    overrides={{
-                                        Root: {
-                                            style: ({ $isFocused }) => {
-                                                const focusBorder =
-                                                    $isFocused && themeType === 'dark'
-                                                        ? 'rgba(255, 255, 255, 0.4)'
-                                                        : undefined
-                                                return {
-                                                    fontSize: `${settings.fontSize}px !important`,
-                                                    width: '100%',
-                                                    borderRadius: '0px',
-                                                    borderTopColor: focusBorder,
-                                                    borderRightColor: focusBorder,
-                                                    borderBottomColor: focusBorder,
-                                                    borderLeftColor: focusBorder,
-                                                }
-                                            },
+                            <Textarea
+                                inputRef={editorRef}
+                                autoFocus={props.autoFocus}
+                                overrides={{
+                                    Root: {
+                                        style: ({ $isFocused }) => ({
+                                            fontSize: `${settings.fontSize}px !important`,
+                                            width: '100%',
+                                            borderRadius: '0px',
+                                            ...($isFocused && themeType === 'dark'
+                                                ? {
+                                                      borderTopColor: 'rgba(255, 255, 255, 0.4)',
+                                                      borderRightColor: 'rgba(255, 255, 255, 0.4)',
+                                                      borderBottomColor: 'rgba(255, 255, 255, 0.4)',
+                                                      borderLeftColor: 'rgba(255, 255, 255, 0.4)',
+                                                  }
+                                                : {}),
+                                        }),
+                                    },
+                                    Input: {
+                                        style: {
+                                            fontSize: `${settings.fontSize}px !important`,
+                                            lineHeight: 'max(20px, 1.3em) !important',
+                                            padding: '4px 8px',
+                                            color:
+                                                themeType === 'dark'
+                                                    ? theme.colors.contentSecondary
+                                                    : theme.colors.contentPrimary,
+                                            fontFamily: 'inherit',
+                                            textalign: 'start',
                                         },
-                                        Input: {
-                                            style: {
-                                                fontSize: `${settings.fontSize}px !important`,
-                                                lineHeight: 'max(20px, 1.3em) !important',
-                                                padding: '4px 36px 4px 8px',
-                                                color:
-                                                    themeType === 'dark'
-                                                        ? theme.colors.contentSecondary
-                                                        : theme.colors.contentPrimary,
-                                                fontFamily: 'inherit',
-                                                textalign: 'start',
-                                            },
-                                        },
-                                    }}
-                                    value={editableText}
-                                    size='mini'
-                                    resize='vertical'
-                                    rows={
-                                        props.editorRows
-                                            ? props.editorRows
-                                            : Math.min(Math.max(editableText.split('\n').length, 3), 12)
+                                    },
+                                }}
+                                value={editableText}
+                                size='mini'
+                                resize='vertical'
+                                rows={
+                                    props.editorRows
+                                        ? props.editorRows
+                                        : Math.min(Math.max(editableText.split('\n').length, 3), 12)
+                                }
+                                onChange={(e) => {
+                                    setEditableText(e.target.value)
+                                    if (!e.target.value) {
+                                        clearTranslation()
                                     }
-                                    onChange={(e) => {
-                                        setEditableText(e.target.value)
-                                        if (!e.target.value) {
-                                            clearTranslation()
-                                        }
-                                    }}
-                                    onKeyDown={(e) => {
-                                        e.stopPropagation()
-                                        if (e.key !== 'Enter' || e.shiftKey) {
-                                            return
-                                        }
-                                        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
-                                            return
-                                        }
-                                        handleSubmit(e)
-                                    }}
-                                    onKeyUp={(e) => {
-                                        e.stopPropagation()
-                                    }}
-                                    onKeyPress={(e) => {
-                                        e.stopPropagation()
-                                        if (e.key === 'Enter' && !e.shiftKey) {
-                                            e.preventDefault()
-                                        }
-                                    }}
-                                />
-                            </div>
+                                }}
+                                onKeyDown={(e) => {
+                                    e.stopPropagation()
+                                    if (e.key !== 'Enter' || e.shiftKey) {
+                                        return
+                                    }
+                                    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
+                                        return
+                                    }
+                                    handleSubmit(e)
+                                }}
+                                onKeyUp={(e) => {
+                                    e.stopPropagation()
+                                }}
+                                onKeyPress={(e) => {
+                                    e.stopPropagation()
+                                    if (e.key === 'Enter' && !e.shiftKey) {
+                                        e.preventDefault()
+                                    }
+                                }}
+                            />
                             <div
                                 style={{
                                     display: 'flex',
@@ -1342,6 +1368,11 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                             </Tooltip>
                                         )}
                                         <CopyButton text={editableText} styles={styles}></CopyButton>
+                                        <Tooltip content={t('Clear input')} placement='bottom'>
+                                            <div className={styles.actionButton} onClick={clearInput}>
+                                                <RxEraser size={16} />
+                                            </div>
+                                        </Tooltip>
                                     </>
                                 )}
                             </div>

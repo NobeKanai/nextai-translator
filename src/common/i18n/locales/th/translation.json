@@ -256,5 +256,7 @@
     "Model list": "รายการโมเดล",
     "Search or enter a model ID": "ค้นหาหรือป้อน ID โมเดล",
     "Refresh models": "รีเฟรชรายการโมเดล",
-    "Use {{model}}": "ใช้ {{model}}"
+    "Use {{model}}": "ใช้ {{model}}",
+    "Dropdown languages": "ภาษาในเมนูดรอปดาวน์",
+    "Select the languages shown in the translator dropdown menus.": "เลือกภาษาที่จะแสดงในเมนูดรอปดาวน์ของหน้าหลัก"
 }

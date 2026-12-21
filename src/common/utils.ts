@@ -9,6 +9,7 @@ import {
 } from './openai-api-path'
 import { settingKeys } from './settings-schema'
 import { providers } from './constants'
+import { DEFAULT_PREFERRED_LANGUAGES, langMap } from './lang'
 import { throwIfAborted } from './abort'
 
 // Hotkeys used to be stored as 'ctrl-shift-y'; today they are 'ctrl+shift+y'.
@@ -86,6 +87,11 @@ export async function getSettings(): Promise<ISettings> {
     if (!settings.writingTargetLanguage) {
         settings.writingTargetLanguage = defaultWritingTargetLanguage
     }
+    const validPreferredLanguages = Array.isArray(settings.preferredLanguages)
+        ? Array.from(new Set(settings.preferredLanguages.filter((code) => langMap.has(code))))
+        : []
+    settings.preferredLanguages =
+        validPreferredLanguages.length > 0 ? validPreferredLanguages : [...DEFAULT_PREFERRED_LANGUAGES]
     if (settings.alwaysShowIcons === undefined || settings.alwaysShowIcons === null) {
         settings.alwaysShowIcons = true
     }

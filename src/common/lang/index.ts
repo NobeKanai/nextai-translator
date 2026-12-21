@@ -88,8 +88,42 @@ export const sourceLanguages = Object.entries(LANG_CONFIGS)
 export const targetLanguages = Object.entries(LANG_CONFIGS)
     .filter(([, config]) => config.isTarget !== false)
     .map(([code, config]) => [code, config.name] as [LangCode, string])
+export const DEFAULT_PREFERRED_LANGUAGES: LangCode[] = ['en', 'zh-Hans', 'ja']
+
 export const langMap = new Map(Object.entries(LANG_CONFIGS).map(([code, config]) => [code, config.name]))
 export const langMapReverse = new Map(Object.entries(LANG_CONFIGS).map(([code, config]) => [config.name, code]))
+
+export function getFilteredLanguages(
+    allLanguages: [LangCode, string][],
+    preferredLanguages?: LangCode[],
+    activeLang?: LangCode
+): [LangCode, string][] {
+    const allMap = new Map(allLanguages)
+    const sourceList =
+        Array.isArray(preferredLanguages) && preferredLanguages.length > 0
+            ? preferredLanguages
+            : DEFAULT_PREFERRED_LANGUAGES
+    const seen = new Set<LangCode>()
+    const filtered: [LangCode, string][] = []
+    for (const code of sourceList) {
+        if (seen.has(code)) {
+            continue
+        }
+        const label = allMap.get(code)
+        if (label !== undefined) {
+            seen.add(code)
+            filtered.push([code, label])
+        }
+    }
+    const result = filtered.length > 0 ? filtered : [...allLanguages]
+    if (activeLang && !seen.has(activeLang) && filtered.length > 0) {
+        const activeLabel = allMap.get(activeLang)
+        if (activeLabel !== undefined) {
+            result.push([activeLang, activeLabel])
+        }
+    }
+    return result
+}
 
 export function getLangName(langCode: string): string {
     const langName = ISO6391.getName(langCode)

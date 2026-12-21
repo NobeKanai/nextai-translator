@@ -276,5 +276,7 @@
     "Model list": "모델 목록",
     "Search or enter a model ID": "모델 ID 검색 또는 입력",
     "Refresh models": "모델 목록 새로 고침",
-    "Use {{model}}": "{{model}} 사용"
+    "Use {{model}}": "{{model}} 사용",
+    "Dropdown languages": "드롭다운 언어",
+    "Select the languages shown in the translator dropdown menus.": "번역기 언어 드롭다운 메뉴에 표시할 언어를 선택합니다."
 }

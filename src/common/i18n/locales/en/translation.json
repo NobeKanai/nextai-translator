@@ -279,5 +279,7 @@
     "Model list": "Model list",
     "Search or enter a model ID": "Search or enter a model ID",
     "Refresh models": "Refresh models",
-    "Use {{model}}": "Use {{model}}"
+    "Use {{model}}": "Use {{model}}",
+    "Dropdown languages": "Dropdown languages",
+    "Select the languages shown in the translator dropdown menus.": "Select the languages shown in the translator dropdown menus."
 }

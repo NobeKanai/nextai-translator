@@ -1,6 +1,7 @@
 import { Theme } from 'baseui-sd/theme'
 import { TranslateMode } from './translate'
 import { Provider } from './engines'
+import { LangCode } from './lang'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface ISync {
@@ -66,6 +67,7 @@ export interface ISettings {
     defaultTranslateMode: TranslateMode | 'nop'
     defaultTargetLanguage: string
     writingTargetLanguage: string
+    preferredLanguages: LangCode[]
     alwaysShowIcons: boolean
     hotkey?: string
     themeType?: ThemeType

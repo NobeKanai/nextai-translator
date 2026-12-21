@@ -257,5 +257,7 @@
     "Model list": "モデル一覧",
     "Search or enter a model ID": "モデル ID を検索または入力",
     "Refresh models": "モデル一覧を更新",
-    "Use {{model}}": "{{model}} を使用"
+    "Use {{model}}": "{{model}} を使用",
+    "Dropdown languages": "ドロップダウンの言語",
+    "Select the languages shown in the translator dropdown menus.": "翻訳画面の言語ドロップダウンに表示する言語を選択します。"
 }

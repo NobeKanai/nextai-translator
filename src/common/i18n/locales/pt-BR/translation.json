@@ -279,5 +279,7 @@
     "Model list": "Lista de modelos",
     "Search or enter a model ID": "Buscar ou inserir um ID de modelo",
     "Refresh models": "Atualizar lista de modelos",
-    "Use {{model}}": "Usar {{model}}"
+    "Use {{model}}": "Usar {{model}}",
+    "Dropdown languages": "Idiomas nos menus suspensos",
+    "Select the languages shown in the translator dropdown menus.": "Selecione os idiomas exibidos nos menus suspensos do tradutor."
 }

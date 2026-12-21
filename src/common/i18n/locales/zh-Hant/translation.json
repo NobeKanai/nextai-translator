@@ -277,5 +277,7 @@
     "Model list": "模型清單",
     "Search or enter a model ID": "搜尋或輸入模型 ID",
     "Refresh models": "重新整理模型清單",
-    "Use {{model}}": "使用 {{model}}"
+    "Use {{model}}": "使用 {{model}}",
+    "Dropdown languages": "下拉選單語言",
+    "Select the languages shown in the translator dropdown menus.": "選擇在主介面語言下拉選單中顯示的語言。"
 }

@@ -14,7 +14,7 @@ import { Button } from 'baseui-sd/button'
 import { TranslateMode } from '../translate'
 import { Select, Value, Option, Options } from 'baseui-sd/select'
 import { Checkbox } from 'baseui-sd/checkbox'
-import { supportedLanguages } from '../lang'
+import { DEFAULT_PREFERRED_LANGUAGES, LangCode, supportedLanguages } from '../lang'
 import { useRecordHotkeys } from 'react-hotkeys-hook'
 import { createUseStyles } from 'react-jss'
 import clsx from 'clsx'
@@ -82,6 +82,34 @@ function LanguageSelector({ value, onChange, onBlur }: ILanguageSelectorProps) {
             onChange={({ value }) => {
                 const selected = value[0]
                 onChange?.(selected?.id as string)
+            }}
+        />
+    )
+}
+
+interface IPreferredLanguagesSelectorProps {
+    value?: LangCode[]
+    onChange?: (value: LangCode[]) => void
+    onBlur?: () => void
+}
+
+function PreferredLanguagesSelector({ value, onChange, onBlur }: IPreferredLanguagesSelectorProps) {
+    const selected = value && value.length > 0 ? value : DEFAULT_PREFERRED_LANGUAGES
+    return (
+        <Select
+            multi
+            closeOnSelect={false}
+            clearable={false}
+            onBlur={onBlur}
+            size='compact'
+            options={langOptions}
+            value={selected.map((id) => ({ id }))}
+            onChange={({ value: nextValue }) => {
+                const nextIds = nextValue.map((item) => item.id as LangCode).filter(Boolean)
+                if (nextIds.length === 0) {
+                    return
+                }
+                onChange?.(nextIds)
             }}
         />
     )
@@ -1482,6 +1510,13 @@ export function InnerSettings({ onSave, showFooter = false, showSync = false }: 
                             </FormItem>
                             <FormItem name='defaultTargetLanguage' label={t('Default target language')}>
                                 <LanguageSelector onBlur={onBlur} />
+                            </FormItem>
+                            <FormItem
+                                name='preferredLanguages'
+                                label={t('Dropdown languages')}
+                                caption={t('Select the languages shown in the translator dropdown menus.')}
+                            >
+                                <PreferredLanguagesSelector onBlur={onBlur} />
                             </FormItem>
                             <FormItem name='themeType' label={t('Theme')}>
                                 <ThemeTypeSelector onBlur={onBlur} />

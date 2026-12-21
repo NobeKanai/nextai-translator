@@ -1,4 +1,5 @@
 import { providers } from './constants'
+import { langMap } from './lang'
 import type { ISettings } from './types'
 
 type Field = 'string' | 'boolean' | 'number' | ((value: unknown) => boolean) | { [key: string]: Field }
@@ -47,6 +48,10 @@ const fields = {
     defaultTranslateMode: oneOf(['translate', 'polishing', 'summarize', 'nop']),
     defaultTargetLanguage: 'string',
     writingTargetLanguage: 'string',
+    preferredLanguages: (value) =>
+        Array.isArray(value) &&
+        value.length > 0 &&
+        value.every((item) => typeof item === 'string' && langMap.has(item)),
     alwaysShowIcons: 'boolean',
     hotkey: 'string',
     themeType: oneOf(['light', 'dark', 'followTheSystem']),
