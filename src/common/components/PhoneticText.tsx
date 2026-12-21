@@ -1,4 +1,4 @@
-import { CSSProperties, Fragment, ReactNode, useState } from 'react'
+import { CSSProperties, Fragment, useState } from 'react'
 import { LangCode } from '../lang'
 import { BaseThemeType } from '../types'
 import { useTheme } from '../hooks/useTheme'
@@ -131,7 +131,6 @@ interface PhoneticTextProps {
     voice?: string
     rate?: number
     volume?: number
-    renderText?: (text: string) => ReactNode
 }
 
 const readingWordBaseStyle: CSSProperties = {
@@ -176,7 +175,6 @@ export function PhoneticText({
     voice,
     rate,
     volume,
-    renderText,
 }: PhoneticTextProps) {
     const { themeType } = useTheme()
     const segments = parsePhoneticSegments(text, fallbackText)
@@ -192,8 +190,6 @@ export function PhoneticText({
                         <Fragment key={index}>
                             {highlightRange
                                 ? renderHighlightedRange(segment.text, currentOffset, themeType, highlightRange)
-                                : renderText
-                                ? renderText(segment.text)
                                 : segment.text}
                         </Fragment>
                     )
@@ -229,7 +225,7 @@ export function PhoneticText({
                                                   : readingWordBaseStyle
                                           }
                                       >
-                                          {renderText ? renderText(part.text) : part.text}
+                                          {part.text}
                                       </span>
                                   ))
                                 : segment.text}

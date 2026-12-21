@@ -86,7 +86,6 @@ import {
 } from '../services/promotion'
 import { usePromotionShowed } from '../hooks/usePromotionShowed'
 import { SpeakerIcon } from './SpeakerIcon'
-import { HoverableText, WordHoverProvider } from './WordHoverCard'
 import { Provider, engineIcons, getEngine, providerToEngine } from '../engines'
 import color from 'color'
 import { useAtom } from 'jotai'
@@ -608,7 +607,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
 
     const editorRef = useRef<HTMLTextAreaElement>(null)
     const isCompositing = useRef(false)
-    const [selectedWord, setSelectedWord] = useState('')
     const [vocabularyType, setVocabularyType] = useState<'hide' | 'vocabulary' | 'article'>('hide')
     const highlightRef = useRef<HighlightInTextarea | null>(null)
     const [showWordbookButtons, setShowWordbookButtons] = useState(false)
@@ -682,13 +680,11 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                 highlight: speakingInputRange,
                 className: 'yetone-hit-speaking',
             }
-        } else if (selectedWord) {
-            highlightRef.current.highlight.highlight = [selectedWord]
         } else {
             highlightRef.current.highlight.highlight = [...highlightWords]
         }
         highlightRef.current.handleInput()
-    }, [selectedWord, highlightWords, speakingInputRange])
+    }, [highlightWords, speakingInputRange])
 
     const [activateAction, setActivateAction] = useState<Action>()
 
@@ -823,12 +819,7 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         setHiddenActions(hiddenActions)
     }, [actions, activateAction?.id, displayedActionsMaxCount])
 
-    const isTranslate = currentTranslateMode === 'translate'
     useEffect(() => {
-        if (!isTranslate) {
-            setSelectedWord('')
-            return undefined
-        }
         const editor = editorRef.current
         if (!editor) {
             return undefined
@@ -839,31 +830,15 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         const onCompositionEnd = () => {
             isCompositing.current = false
         }
-        const onMouseUp = () => {
-            if (editor.selectionStart === 0 && editor.selectionEnd === editor.value.length) {
-                setSelectedWord('')
-                return
-            }
-            const selectedWord_ = editor.value.substring(editor.selectionStart, editor.selectionEnd).trim()
-            setSelectedWord(selectedWord_)
-            if (selectedWord_) {
-                setHighlightWords([])
-            }
-        }
-        const onBlur = onMouseUp
 
         editor.addEventListener('compositionstart', onCompositionStart)
         editor.addEventListener('compositionend', onCompositionEnd)
-        editor.addEventListener('mouseup', onMouseUp)
-        editor.addEventListener('blur', onBlur)
 
         return () => {
             editor.removeEventListener('compositionstart', onCompositionStart)
             editor.removeEventListener('compositionend', onCompositionEnd)
-            editor.removeEventListener('mouseup', onMouseUp)
-            editor.removeEventListener('blur', onBlur)
         }
-    }, [isTranslate])
+    }, [])
 
     const { theme, themeType } = useTheme()
     // The stock dark theme fills a primary button near-white, which glares at night (#1984).
@@ -1022,7 +997,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
             })
             return action
         })
-        setSelectedWord('')
         setHighlightWords([])
     }, [externalOriginalText, getTranslateDeps, props.uuid])
 
@@ -1208,7 +1182,7 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     }, [autoCollect])
 
     const translateText = useDeepCompareCallback(
-        async (selectedWord: string, signal: AbortSignal) => {
+        async (signal: AbortSignal) => {
             if (skipNextTranslateRef.current) {
                 skipNextTranslateRef.current = false
                 // The effect cleanup aborts the previous run, and the aborted
@@ -1346,7 +1320,7 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                 action.id
             }:${action.rolePrompt}:${action.commandPrompt}:${
                 action.outputRenderingFormat
-            }:${sourceLang}:${targetLang}:${text}:${selectedWord}:${translationFlag}`
+            }:${sourceLang}:${targetLang}:${text}:${translationFlag}`
             const cachedValue = cache.get(cachedKey)
             if (cachedValue) {
                 const cachedText = cachedValue as string
@@ -1363,7 +1337,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                     action,
                     signal,
                     text,
-                    selectedWord,
                     detectFrom: sourceLang,
                     detectTo: targetLang,
                     onStatusCode: (statusCode) => {
@@ -1457,11 +1430,11 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     useEffect(() => {
         translateControllerRef.current = new AbortController()
         const { signal } = translateControllerRef.current
-        translateText(selectedWord, signal)
+        translateText(signal)
         return () => {
             translateControllerRef.current?.abort()
         }
-    }, [translateText, selectedWord])
+    }, [translateText])
 
     const handleHistoryRestore = useCallback(
         (item: HistoryItem) => {
@@ -1480,7 +1453,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
             setActionStr('')
             setErrorMessage('')
             setShowWordbookButtons(false)
-            setSelectedWord('')
             setHighlightWords([])
             const prev = translateDepsRef.current
             const nextAction = matchedAction ?? prev.action
@@ -1614,7 +1586,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
             setActionStr('')
             setErrorMessage('')
             setShowWordbookButtons(false)
-            setSelectedWord('')
             setHighlightWords([])
             const prev = translateDepsRef.current
             const next = {
@@ -1801,8 +1772,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         }
     }
 
-    const editableTextSpeakingIconRef = useRef<HTMLDivElement>(null)
-
     const clearTranslation = () => {
         setTranslatedText('')
         setTranslateDeps((v) => {
@@ -1819,45 +1788,11 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         editorRef.current?.focus()
     }
 
-    useEffect(() => {
-        if (selectedWord === '' || settings?.readSelectedWordsFromInputElementsText === false) {
-            return
-        }
-        console.debug('speak selected word', selectedWord)
-        editableTextSpeakingIconRef.current?.click()
-    }, [selectedWord, settings.readSelectedWordsFromInputElementsText])
-
     const handleStopGenerating = () => {
         translateControllerRef.current?.abort('stop')
         stopLoading()
         setActionStr('Stopped')
     }
-
-    const handleOpenWordDetails = useCallback(
-        async (word: string) => {
-            const translateAction = actions?.find((action) => action.mode === 'translate') ?? activateAction
-            if (!translateAction) {
-                return
-            }
-            setSelectedWord('')
-            setHighlightWords([])
-            setVocabularyType('hide')
-            setShowSettings(false)
-            setEditableText(word)
-            if (translateAction.id !== activateAction?.id || translateAction.mode !== activateAction?.mode) {
-                setActivateAction(translateAction)
-            }
-            const newTranslateDeps = await getTranslateDeps(word, translateAction)
-            setTranslateDeps({
-                ...newTranslateDeps,
-                action: translateAction,
-            })
-            editorRef.current?.focus()
-        },
-        [actions, activateAction, getTranslateDeps, setShowSettings]
-    )
-
-    const renderHoverableText = useCallback((text: string) => <HoverableText>{text}</HoverableText>, [])
 
     const [isScrolledToBottom, setIsScrolledToBottom] = useState(false)
 
@@ -2562,9 +2497,8 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                             <div className={styles.actionButton} onClick={clickSpeakerIcon}>
                                                 <SpeakerIcon
                                                     size={18}
-                                                    divRef={editableTextSpeakingIconRef}
                                                     provider={settings.tts?.provider}
-                                                    text={selectedWord ? selectedWord : editableText}
+                                                    text={editableText}
                                                     lang={sourceLang}
                                                     voice={
                                                         settings.tts?.voices?.find((item) => item.lang === sourceLang)
@@ -2573,18 +2507,11 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                                     rate={settings.tts?.rate}
                                                     volume={settings.tts?.volume}
                                                     onWordBoundary={(wordIndex) => {
-                                                        const spokenText = selectedWord || editableText
-                                                        const offset = selectedWord
-                                                            ? editableText.indexOf(selectedWord)
-                                                            : 0
-                                                        const word = segmentSpeechText(spokenText, sourceLang).find(
+                                                        const word = segmentSpeechText(editableText, sourceLang).find(
                                                             (part) => part.wordIndex === wordIndex
                                                         )
-                                                        if (word && offset >= 0) {
-                                                            setSpeakingInputRange([
-                                                                offset + word.start,
-                                                                offset + word.end,
-                                                            ])
+                                                        if (word) {
+                                                            setSpeakingInputRange([word.start, word.end])
                                                         }
                                                     }}
                                                     onPlaybackEnd={() => setSpeakingInputRange(undefined)}
@@ -2663,164 +2590,149 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                             width: '100%',
                                         }}
                                     >
-                                        <WordHoverProvider enabled={!isLoading} onOpenDetails={handleOpenWordDetails}>
-                                            <div
-                                                ref={translatedContentRef}
-                                                className={styles.popupCardTranslatedContentContainer}
-                                                style={{
-                                                    fontSize: settings.fontSize,
-                                                }}
-                                            >
-                                                <div>
-                                                    {currentTranslateMode === 'explain-code' ||
-                                                    activateAction?.outputRenderingFormat === 'markdown' ? (
-                                                        <>
-                                                            <Markdown
-                                                                // Skip per-word hover/phonetic wrapping while
-                                                                // streaming: it multiplies the cost of each
-                                                                // incremental re-render and freezes the UI on
-                                                                // long outputs. The final render restores it.
-                                                                renderText={isLoading ? undefined : renderHoverableText}
-                                                                speechLang={
-                                                                    isLoading
-                                                                        ? undefined
-                                                                        : isWordMode
-                                                                        ? sourceLang
-                                                                        : targetLang ?? 'en'
-                                                                }
-                                                                speechText={editableText}
-                                                                ttsProvider={settings.tts?.provider}
-                                                                ttsVoice={
-                                                                    settings.tts?.voices?.find(
-                                                                        (item) =>
-                                                                            item.lang ===
-                                                                            (isWordMode
-                                                                                ? sourceLang
-                                                                                : targetLang ?? 'en')
-                                                                    )?.voice
-                                                                }
-                                                                ttsRate={settings.tts?.rate}
-                                                                ttsVolume={settings.tts?.volume}
-                                                            >
-                                                                {translatedText}
-                                                            </Markdown>
-                                                            {isLoading && <span className={styles.caret} />}
-                                                        </>
-                                                    ) : activateAction?.outputRenderingFormat === 'latex' ? (
-                                                        <>
-                                                            <Latex>{translatedText}</Latex>
-                                                            {isLoading && <span className={styles.caret} />}
-                                                        </>
-                                                    ) : (
-                                                        translatedLines.map((line, i) => {
-                                                            const lineStart = translatedLines
-                                                                .slice(0, i)
-                                                                .reduce((length, item) => length + item.length + 1, 0)
-                                                            const lineHighlightRange = speakingOutputRange
-                                                                ? ([
-                                                                      Math.max(0, speakingOutputRange[0] - lineStart),
-                                                                      Math.min(
-                                                                          line.length,
-                                                                          speakingOutputRange[1] - lineStart
-                                                                      ),
-                                                                  ] as [number, number])
-                                                                : undefined
-                                                            return (
-                                                                <div className={styles.paragraph} key={`p-${i}`}>
-                                                                    {isWordMode && i === 0 ? (
-                                                                        <div
-                                                                            style={{
-                                                                                display: 'flex',
-                                                                                alignItems: 'center',
-                                                                                gap: '5px',
-                                                                            }}
-                                                                        >
-                                                                            {isLoading ? (
-                                                                                line
-                                                                            ) : (
-                                                                                <PhoneticText
-                                                                                    text={line}
-                                                                                    fallbackText={editableText}
-                                                                                    highlightRange={lineHighlightRange}
-                                                                                    lang={sourceLang}
-                                                                                    provider={settings.tts?.provider}
-                                                                                    voice={
-                                                                                        settings.tts?.voices?.find(
-                                                                                            (item) =>
-                                                                                                item.lang === sourceLang
-                                                                                        )?.voice
+                                        <div
+                                            ref={translatedContentRef}
+                                            className={styles.popupCardTranslatedContentContainer}
+                                            style={{
+                                                fontSize: settings.fontSize,
+                                            }}
+                                        >
+                                            <div>
+                                                {currentTranslateMode === 'explain-code' ||
+                                                activateAction?.outputRenderingFormat === 'markdown' ? (
+                                                    <>
+                                                        <Markdown
+                                                            speechLang={
+                                                                isLoading
+                                                                    ? undefined
+                                                                    : isWordMode
+                                                                    ? sourceLang
+                                                                    : targetLang ?? 'en'
+                                                            }
+                                                            speechText={editableText}
+                                                            ttsProvider={settings.tts?.provider}
+                                                            ttsVoice={
+                                                                settings.tts?.voices?.find(
+                                                                    (item) =>
+                                                                        item.lang ===
+                                                                        (isWordMode ? sourceLang : targetLang ?? 'en')
+                                                                )?.voice
+                                                            }
+                                                            ttsRate={settings.tts?.rate}
+                                                            ttsVolume={settings.tts?.volume}
+                                                        >
+                                                            {translatedText}
+                                                        </Markdown>
+                                                        {isLoading && <span className={styles.caret} />}
+                                                    </>
+                                                ) : activateAction?.outputRenderingFormat === 'latex' ? (
+                                                    <>
+                                                        <Latex>{translatedText}</Latex>
+                                                        {isLoading && <span className={styles.caret} />}
+                                                    </>
+                                                ) : (
+                                                    translatedLines.map((line, i) => {
+                                                        const lineStart = translatedLines
+                                                            .slice(0, i)
+                                                            .reduce((length, item) => length + item.length + 1, 0)
+                                                        const lineHighlightRange = speakingOutputRange
+                                                            ? ([
+                                                                  Math.max(0, speakingOutputRange[0] - lineStart),
+                                                                  Math.min(
+                                                                      line.length,
+                                                                      speakingOutputRange[1] - lineStart
+                                                                  ),
+                                                              ] as [number, number])
+                                                            : undefined
+                                                        return (
+                                                            <div className={styles.paragraph} key={`p-${i}`}>
+                                                                {isWordMode && i === 0 ? (
+                                                                    <div
+                                                                        style={{
+                                                                            display: 'flex',
+                                                                            alignItems: 'center',
+                                                                            gap: '5px',
+                                                                        }}
+                                                                    >
+                                                                        {isLoading ? (
+                                                                            line
+                                                                        ) : (
+                                                                            <PhoneticText
+                                                                                text={line}
+                                                                                fallbackText={editableText}
+                                                                                highlightRange={lineHighlightRange}
+                                                                                lang={sourceLang}
+                                                                                provider={settings.tts?.provider}
+                                                                                voice={
+                                                                                    settings.tts?.voices?.find(
+                                                                                        (item) =>
+                                                                                            item.lang === sourceLang
+                                                                                    )?.voice
+                                                                                }
+                                                                                rate={settings.tts?.rate}
+                                                                                volume={settings.tts?.volume}
+                                                                            />
+                                                                        )}
+                                                                        {!isLoading && (
+                                                                            <StatefulTooltip
+                                                                                content={
+                                                                                    isCollectedWord
+                                                                                        ? t('Remove from collection')
+                                                                                        : t('Add to collection')
+                                                                                }
+                                                                                showArrow
+                                                                                placement='right'
+                                                                            >
+                                                                                <div
+                                                                                    className={styles.actionButton}
+                                                                                    onClick={() =>
+                                                                                        onWordCollection(
+                                                                                            isCollectedWord
+                                                                                        )
                                                                                     }
-                                                                                    rate={settings.tts?.rate}
-                                                                                    volume={settings.tts?.volume}
-                                                                                    renderText={renderHoverableText}
-                                                                                />
-                                                                            )}
-                                                                            {!isLoading && (
-                                                                                <StatefulTooltip
-                                                                                    content={
-                                                                                        isCollectedWord
-                                                                                            ? t(
-                                                                                                  'Remove from collection'
-                                                                                              )
-                                                                                            : t('Add to collection')
-                                                                                    }
-                                                                                    showArrow
-                                                                                    placement='right'
                                                                                 >
-                                                                                    <div
-                                                                                        className={styles.actionButton}
-                                                                                        onClick={() =>
-                                                                                            onWordCollection(
-                                                                                                isCollectedWord
-                                                                                            )
-                                                                                        }
-                                                                                    >
-                                                                                        {isCollectedWord ? (
-                                                                                            <MdGrade size={18} />
-                                                                                        ) : (
-                                                                                            <MdOutlineGrade size={18} />
-                                                                                        )}
-                                                                                    </div>
-                                                                                </StatefulTooltip>
-                                                                            )}
-                                                                        </div>
-                                                                    ) : isLoading ? (
-                                                                        line
-                                                                    ) : (
-                                                                        <PhoneticText
-                                                                            text={line}
-                                                                            fallbackText={editableText}
-                                                                            highlightRange={lineHighlightRange}
-                                                                            lang={
-                                                                                isWordMode
-                                                                                    ? sourceLang
-                                                                                    : targetLang ?? 'en'
-                                                                            }
-                                                                            provider={settings.tts?.provider}
-                                                                            voice={
-                                                                                settings.tts?.voices?.find(
-                                                                                    (item) =>
-                                                                                        item.lang ===
-                                                                                        (isWordMode
-                                                                                            ? sourceLang
-                                                                                            : targetLang ?? 'en')
-                                                                                )?.voice
-                                                                            }
-                                                                            rate={settings.tts?.rate}
-                                                                            volume={settings.tts?.volume}
-                                                                            renderText={renderHoverableText}
-                                                                        />
-                                                                    )}
-                                                                    {isLoading && i === translatedLines.length - 1 && (
-                                                                        <span className={styles.caret} />
-                                                                    )}
-                                                                </div>
-                                                            )
-                                                        })
-                                                    )}
-                                                </div>
+                                                                                    {isCollectedWord ? (
+                                                                                        <MdGrade size={18} />
+                                                                                    ) : (
+                                                                                        <MdOutlineGrade size={18} />
+                                                                                    )}
+                                                                                </div>
+                                                                            </StatefulTooltip>
+                                                                        )}
+                                                                    </div>
+                                                                ) : isLoading ? (
+                                                                    line
+                                                                ) : (
+                                                                    <PhoneticText
+                                                                        text={line}
+                                                                        fallbackText={editableText}
+                                                                        highlightRange={lineHighlightRange}
+                                                                        lang={
+                                                                            isWordMode ? sourceLang : targetLang ?? 'en'
+                                                                        }
+                                                                        provider={settings.tts?.provider}
+                                                                        voice={
+                                                                            settings.tts?.voices?.find(
+                                                                                (item) =>
+                                                                                    item.lang ===
+                                                                                    (isWordMode
+                                                                                        ? sourceLang
+                                                                                        : targetLang ?? 'en')
+                                                                            )?.voice
+                                                                        }
+                                                                        rate={settings.tts?.rate}
+                                                                        volume={settings.tts?.volume}
+                                                                    />
+                                                                )}
+                                                                {isLoading && i === translatedLines.length - 1 && (
+                                                                    <span className={styles.caret} />
+                                                                )}
+                                                            </div>
+                                                        )
+                                                    })
+                                                )}
                                             </div>
-                                        </WordHoverProvider>
+                                        </div>
                                         {translatedText && (
                                             <div ref={actionButtonsRef} className={styles.actionButtonsContainer}>
                                                 <div style={{ marginInlineEnd: 'auto' }} />
@@ -3115,7 +3027,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                     onInsert={(content, highlightWords) => {
                         setEditableText(content)
                         setHighlightWords(highlightWords)
-                        setSelectedWord('')
                         setActivateAction(actions?.find((action) => action.mode === 'translate'))
                         setVocabularyType('hide')
                     }}

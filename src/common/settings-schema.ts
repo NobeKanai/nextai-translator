@@ -65,7 +65,6 @@ const fields = {
     i18n: 'string',
     tts: ttsFields,
     selectInputElementsText: 'boolean',
-    readSelectedWordsFromInputElementsText: 'boolean',
     pinned: 'boolean',
     autoCollect: 'boolean',
     languageDetectionEngine: oneOf(['google', 'baidu', 'bing', 'local']),

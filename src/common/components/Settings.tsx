@@ -1006,29 +1006,6 @@ function SelectInputElementsCheckbox({ value, onChange, onBlur }: SelectInputEle
     )
 }
 
-interface ReadSelectedWordsFromInputElementsProps {
-    value?: boolean
-    onChange?: (value: boolean) => void
-    onBlur?: () => void
-}
-
-function ReadSelectedWordsFromInputElementsCheckbox({
-    value,
-    onChange,
-    onBlur,
-}: ReadSelectedWordsFromInputElementsProps) {
-    return (
-        <Checkbox
-            checkmarkType='toggle_round'
-            checked={value}
-            onChange={(e) => {
-                onChange?.(e.target.checked)
-                onBlur?.()
-            }}
-        />
-    )
-}
-
 interface UseCompactLookupCheckboxProps {
     value?: boolean
     onChange?: (value: boolean) => void
@@ -3258,13 +3235,6 @@ export function InnerSettings({
                         </SettingsGroup>
                         <PerActionModelConfig settings={values} hidden={activeTab !== 'general'} />
                         <SettingsGroup hidden={activeTab !== 'tts'}>
-                            <FormItem
-                                compact
-                                name='readSelectedWordsFromInputElementsText'
-                                label={t('Read the selected words in input')}
-                            >
-                                <ReadSelectedWordsFromInputElementsCheckbox onBlur={onBlur} />
-                            </FormItem>
                             <FormItem name='tts' noStyle>
                                 <TTSVoicesSettings onBlur={onBlur} />
                             </FormItem>

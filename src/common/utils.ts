@@ -36,7 +36,6 @@ export const defaultAutoTranslate = false
 export const defaultTargetLanguage = 'zh-Hans'
 export const defaultWritingTargetLanguage = 'en'
 export const defaultSelectInputElementsText = true
-export const defaultReadSelectedWordsFromInputElementsText = false
 export const defaulti18n = 'en'
 
 export async function getApiKey(): Promise<string> {
@@ -109,12 +108,6 @@ export async function getSettings(): Promise<ISettings> {
     }
     if (settings.selectInputElementsText === undefined || settings.selectInputElementsText === null) {
         settings.selectInputElementsText = defaultSelectInputElementsText
-    }
-    if (
-        settings.readSelectedWordsFromInputElementsText === undefined ||
-        settings.readSelectedWordsFromInputElementsText === null
-    ) {
-        settings.readSelectedWordsFromInputElementsText = defaultReadSelectedWordsFromInputElementsText
     }
     if (!settings.themeType) {
         settings.themeType = 'followTheSystem'

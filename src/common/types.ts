@@ -90,7 +90,6 @@ export interface ISettings {
         rate?: number
     }
     selectInputElementsText?: boolean
-    readSelectedWordsFromInputElementsText?: boolean
     pinned?: boolean
     autoCollect?: boolean
     languageDetectionEngine?: LanguageDetectionEngine

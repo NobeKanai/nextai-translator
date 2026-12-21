@@ -2,15 +2,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { CodeBlock } from './CodeBlock'
 import { useTheme } from '../hooks/useTheme'
-import {
-    Children,
-    createElement,
-    CSSProperties,
-    HTMLAttributeAnchorTarget,
-    HTMLAttributes,
-    ReactNode,
-    useMemo,
-} from 'react'
+import { Children, CSSProperties, HTMLAttributeAnchorTarget, ReactNode } from 'react'
 import { LangCode } from '../lang'
 import { TTSProvider } from '../tts/types'
 import { PhoneticText } from './PhoneticText'
@@ -18,7 +10,6 @@ import { PhoneticText } from './PhoneticText'
 export interface IMarkdownProps {
     children: string
     linkTarget?: HTMLAttributeAnchorTarget
-    renderText?: (text: string) => ReactNode
     speechLang?: LangCode
     speechText?: string
     ttsProvider?: TTSProvider
@@ -27,14 +18,9 @@ export interface IMarkdownProps {
     ttsVolume?: number
 }
 
-interface MarkdownElementProps extends HTMLAttributes<HTMLElement> {
-    node?: unknown
-}
-
 export function Markdown({
     children,
     linkTarget,
-    renderText,
     speechLang,
     speechText,
     ttsProvider,
@@ -43,34 +29,6 @@ export function Markdown({
     ttsVolume,
 }: IMarkdownProps) {
     const { theme, themeType } = useTheme()
-    const renderedTextComponents = useMemo(() => {
-        if (!renderText) return {}
-        const renderChildren = (value: ReactNode) =>
-            Children.map(value, (child) => (typeof child === 'string' ? renderText(child) : child))
-        const withRenderedText = (tag: keyof JSX.IntrinsicElements) => {
-            return function RenderedTextElement(componentProps: MarkdownElementProps) {
-                const { children: elementChildren } = componentProps
-                const props = { ...componentProps }
-                // eslint-disable-next-line react/prop-types
-                delete props.node
-                delete props.children
-                return createElement(tag, props, renderChildren(elementChildren as ReactNode))
-            }
-        }
-        return {
-            p: withRenderedText('p'),
-            li: withRenderedText('li'),
-            h1: withRenderedText('h1'),
-            h2: withRenderedText('h2'),
-            h3: withRenderedText('h3'),
-            h4: withRenderedText('h4'),
-            h5: withRenderedText('h5'),
-            h6: withRenderedText('h6'),
-            strong: withRenderedText('strong'),
-            em: withRenderedText('em'),
-            del: withRenderedText('del'),
-        }
-    }, [renderText])
 
     const isDarkTheme = themeType === 'dark'
     const tableCellStyle: CSSProperties = {
@@ -81,15 +39,13 @@ export function Markdown({
         wordBreak: 'break-word',
         overflowWrap: 'break-word',
     }
-    const renderCellText = (content: ReactNode) =>
-        renderText ? Children.map(content, (child) => (typeof child === 'string' ? renderText(child) : child)) : content
 
     const renderPhonetics = (content: ReactNode) => {
-        const renderChild = (child: string): ReactNode => {
-            if (!speechLang) {
-                return renderText ? renderText(child) : child
-            }
-            return (
+        if (!speechLang) {
+            return content
+        }
+        return Children.map(content, (child) =>
+            typeof child === 'string' ? (
                 <PhoneticText
                     text={child}
                     fallbackText={speechText}
@@ -98,18 +54,17 @@ export function Markdown({
                     voice={ttsVoice}
                     rate={ttsRate}
                     volume={ttsVolume}
-                    renderText={renderText}
                 />
+            ) : (
+                child
             )
-        }
-        return Children.map(content, (child) => (typeof child === 'string' ? renderChild(child) : child))
+        )
     }
 
     return (
         <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
-                ...renderedTextComponents,
                 // eslint-disable-next-line @typescript-eslint/no-unused-vars
                 p({ node, children, ...props }) {
                     return <p {...props}>{renderPhonetics(children)}</p>
@@ -179,7 +134,7 @@ export function Markdown({
                                 color: isDarkTheme ? theme.colors.contentPrimary : '#ffffff',
                             }}
                         >
-                            {renderCellText(children)}
+                            {children}
                         </th>
                     )
                 },
@@ -187,7 +142,7 @@ export function Markdown({
                 td({ node, isHeader, children, ...props }) {
                     return (
                         <td {...props} style={tableCellStyle}>
-                            {renderCellText(children)}
+                            {children}
                         </td>
                     )
                 },

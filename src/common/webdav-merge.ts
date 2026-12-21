@@ -38,7 +38,6 @@ export const webdavSettingKeys = [
     'themeType',
     'i18n',
     'selectInputElementsText',
-    'readSelectedWordsFromInputElementsText',
     'autoCollect',
     'languageDetectionEngine',
     'customModelName',
