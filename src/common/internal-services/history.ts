@@ -14,12 +14,10 @@ export interface CreateHistoryItem {
     engineModel?: string
     favorite?: boolean
     wordMode?: boolean
-    tokenCount?: number
 }
 
 export interface UpdateHistoryPayload {
     translatedText?: string
-    tokenCount?: number
 }
 
 export interface HistoryQueryOptions {

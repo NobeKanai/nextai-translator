@@ -1,5 +1,5 @@
 import { computePosition, shift, flip, offset, type ReferenceElement, size } from '@floating-ui/dom'
-import { PropsWithChildren, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { PropsWithChildren, useCallback, useEffect, useRef, useState } from 'react'
 import Draggable, { DraggableData, DraggableEvent } from 'react-draggable'
 import {
     documentPadding,
@@ -16,7 +16,6 @@ import { createUseStyles } from 'react-jss'
 
 type Props = {
     reference: ReferenceElement
-    compact?: boolean
 } & PropsWithChildren
 
 const useStyles = createUseStyles({
@@ -38,7 +37,7 @@ const useStyles = createUseStyles({
     },
 })
 
-export default function InnerContainer({ children, reference, compact }: Props) {
+export default function InnerContainer({ children, reference }: Props) {
     const styles = useStyles()
 
     const draggedRef = useRef(false)
@@ -106,17 +105,6 @@ export default function InnerContainer({ children, reference, compact }: Props) 
         }
     }, [reference, updatePosition])
 
-    useLayoutEffect(() => {
-        if (compact || !draggedRef.current || !draggableRef.current) {
-            return
-        }
-        // The full card can be larger than the compact card at the same position.
-        const { left, top, width, height } = draggableRef.current.getBoundingClientRect()
-        const x = Math.max(documentPadding, Math.min(left, window.innerWidth - width - documentPadding))
-        const y = Math.max(documentPadding, Math.min(top, window.innerHeight - height - documentPadding))
-        setPosition((current) => ({ x: current.x + x - left, y: current.y + y - top }))
-    }, [compact])
-
     return (
         <Draggable
             nodeRef={draggableRef}
@@ -127,12 +115,7 @@ export default function InnerContainer({ children, reference, compact }: Props) 
             onDrag={handleOnDrag}
             onMouseDown={handleResizeStart}
         >
-            <div
-                ref={draggableRef}
-                className={styles.container}
-                id={popupCardInnerContainerId}
-                style={compact ? { minWidth: 'auto', minHeight: 'auto', resize: 'none' } : undefined}
-            >
+            <div ref={draggableRef} className={styles.container} id={popupCardInnerContainerId}>
                 {children}
             </div>
         </Draggable>

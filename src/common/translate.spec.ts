@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { translate, TranslateQuery } from './translate'
+import { translate, TranslateMode, TranslateQuery } from './translate'
 import { getEngine } from './engines'
 import { getSettings } from './utils'
-import type { Action } from './internal-services/db'
 import type { ISettings } from './types'
 
 vi.mock('./engines', () => ({
@@ -15,12 +14,16 @@ vi.mock('./utils', () => ({
 
 const sendMessage = vi.fn().mockResolvedValue(undefined)
 
-function createQuery(text: string, action: Partial<Action>, signal = new AbortController().signal): TranslateQuery {
+function createQuery(
+    text: string,
+    mode: TranslateMode = 'translate',
+    signal = new AbortController().signal
+): TranslateQuery {
     return {
         text,
         detectFrom: 'en',
         detectTo: 'fr',
-        action: { idx: 0, name: 'custom', ...action } as Action,
+        mode,
         onMessage: vi.fn(),
         onError: vi.fn(),
         onFinish: vi.fn(),
@@ -28,18 +31,21 @@ function createQuery(text: string, action: Partial<Action>, signal = new AbortCo
     }
 }
 
-describe('translate custom action prompts', () => {
+describe('translate built-in modes', () => {
     beforeEach(() => {
         sendMessage.mockClear()
         vi.mocked(getEngine).mockReturnValue({ sendMessage } as unknown as ReturnType<typeof getEngine>)
     })
 
-    it('inserts the text into ${text} as is, even with $ replacement patterns', async () => {
-        const text = "price $$5 and $& and $` and $' and $1"
-        await translate(createQuery(text, { rolePrompt: 'Role: ${text}', commandPrompt: 'Command: ${text}' }))
-        const req = sendMessage.mock.calls[0][0]
-        expect(req.rolePrompt).toBe(`Role: ${text}`)
-        expect(req.commandPrompt).toBe(`Command: ${text}`)
+    it('builds prompts for translate, polishing, and summarize modes', async () => {
+        for (const mode of ['translate', 'polishing', 'summarize'] as const) {
+            sendMessage.mockClear()
+            await translate(createQuery('Hello world, this is a test sentence.', mode))
+            expect(sendMessage).toHaveBeenCalledTimes(1)
+            const req = sendMessage.mock.calls[0][0]
+            expect(req.rolePrompt).toBeTruthy()
+            expect(req.commandPrompt).toContain('Hello world, this is a test sentence.')
+        }
     })
 })
 
@@ -53,7 +59,7 @@ describe('translate abort', () => {
         const controller = new AbortController()
         controller.abort()
 
-        await expect(translate(createQuery('hello', {}, controller.signal))).rejects.toMatchObject({
+        await expect(translate(createQuery('hello', 'translate', controller.signal))).rejects.toMatchObject({
             name: 'AbortError',
         })
         expect(getSettings).not.toHaveBeenCalled()
@@ -67,7 +73,7 @@ describe('translate abort', () => {
             return { provider: 'OpenAI' } as ISettings
         })
 
-        await expect(translate(createQuery('hello', {}, controller.signal))).rejects.toMatchObject({
+        await expect(translate(createQuery('hello', 'translate', controller.signal))).rejects.toMatchObject({
             name: 'AbortError',
         })
         expect(getEngine).not.toHaveBeenCalled()

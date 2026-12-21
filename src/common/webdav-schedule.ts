@@ -1,7 +1,5 @@
-import { actionInternalService } from './internal-services/action'
 import { getLocalDB } from './internal-services/db'
 import type { IBrowser } from './types'
-import { getActionSettings } from './webdav-action-settings'
 import {
     type ConflictResolution,
     type SettingsChanges,
@@ -19,7 +17,6 @@ export const WEBDAV_INTERVALS = [3, 15, 30, 60] as const
 export type WebDAVInterval = (typeof WEBDAV_INTERVALS)[number]
 export const WEBDAV_STATE_KEY = 'nextai-translator.webdav'
 export const WEBDAV_ALARM = 'webdav-settings-sync'
-export const WEBDAV_DESKTOP_TICK = 'webdav-sync-tick'
 
 export interface WebDAVSyncState {
     url: string
@@ -68,11 +65,7 @@ export function readLegacyWebDAVState(): WebDAVSyncState | undefined {
     }
 }
 
-export async function applyWebDAVChanges(storage: Platform['storage'], { actionChanges, ...changes }: SettingsChanges) {
-    if (actionChanges) {
-        const mode = await actionInternalService.applySyncedActions(actionChanges)
-        if (mode !== undefined) changes.defaultTranslateMode = mode
-    }
+export async function applyWebDAVChanges(storage: Platform['storage'], changes: SettingsChanges) {
     if (Object.keys(changes).length) await storage.set(changes)
 }
 
@@ -94,14 +87,7 @@ export async function syncWebDAV(
         fetch: (address, init) => platform.fetch(address, init),
         readLocal: async () => {
             platform.invalidateSettings?.()
-            const { defaultTranslateMode, ...settings } = await platform.storage.get([
-                ...webdavSettingKeys,
-                'defaultTranslateMode',
-            ])
-            return {
-                ...settings,
-                actionSettings: getActionSettings(await actionInternalService.list(), defaultTranslateMode),
-            }
+            return await platform.storage.get([...webdavSettingKeys])
         },
         writeLocal:
             writeLocal ??

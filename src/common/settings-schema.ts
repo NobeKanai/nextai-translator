@@ -24,15 +24,6 @@ function matches(value: unknown, field: Field): boolean {
 
 const oneOf = (choices: readonly string[]) => (value: unknown) => typeof value === 'string' && choices.includes(value)
 
-const ttsFields: Field = {
-    voices: (value) =>
-        Array.isArray(value) &&
-        value.every((voice) => isRecord(voice) && typeof voice.lang === 'string' && typeof voice.voice === 'string'),
-    provider: oneOf(['WebSpeech']),
-    volume: 'number',
-    rate: 'number',
-}
-
 const fields = {
     apiKeys: 'string',
     apiURL: 'string',
@@ -53,21 +44,17 @@ const fields = {
     thinkingEnabled: 'boolean',
     noModelsAPISupport: 'boolean',
     autoTranslate: 'boolean',
-    defaultTranslateMode: 'string',
+    defaultTranslateMode: oneOf(['translate', 'polishing', 'summarize', 'nop']),
     defaultTargetLanguage: 'string',
     writingTargetLanguage: 'string',
     alwaysShowIcons: 'boolean',
     hotkey: 'string',
     themeType: oneOf(['light', 'dark', 'followTheSystem']),
     i18n: 'string',
-    tts: ttsFields,
     selectInputElementsText: 'boolean',
     pinned: 'boolean',
-    autoCollect: 'boolean',
     fontSize: 'number',
     uiFontSize: 'number',
-    iconSize: 'number',
-    useCompactLookup: 'boolean',
 } satisfies Record<keyof ISettings, Field>
 
 export const settingKeys = Object.keys(fields) as (keyof ISettings)[]

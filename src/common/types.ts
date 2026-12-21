@@ -1,8 +1,6 @@
 import { Theme } from 'baseui-sd/theme'
 import { TranslateMode } from './translate'
-import { TTSProvider } from './tts/types'
 import { Provider } from './engines'
-import { LangCode } from './lang'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface ISync {
@@ -65,27 +63,15 @@ export interface ISettings {
     thinkingEnabled: boolean
     noModelsAPISupport: boolean
     autoTranslate: boolean
-    defaultTranslateMode: Exclude<TranslateMode, 'big-bang'> | 'nop'
+    defaultTranslateMode: TranslateMode | 'nop'
     defaultTargetLanguage: string
     writingTargetLanguage: string
     alwaysShowIcons: boolean
     hotkey?: string
     themeType?: ThemeType
     i18n?: string
-    tts?: {
-        voices?: {
-            lang: LangCode
-            voice: string
-        }[]
-        provider?: TTSProvider
-        volume?: number
-        rate?: number
-    }
     selectInputElementsText?: boolean
     pinned?: boolean
-    autoCollect?: boolean
     fontSize: number
     uiFontSize: number
-    iconSize: number
-    useCompactLookup?: boolean
 }

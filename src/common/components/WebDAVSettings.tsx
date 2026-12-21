@@ -313,15 +313,8 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
             {conflict && (
                 <>
                     <ul>
-                        {conflict.items.map(({ key, action }) => (
-                            <li key={key}>
-                                {action
-                                    ? t('Action: {{name}} ({{key}})', {
-                                          name: action,
-                                          key: key.slice('action:'.length),
-                                      })
-                                    : key}
-                            </li>
+                        {conflict.items.map(({ key }) => (
+                            <li key={key}>{key}</li>
                         ))}
                     </ul>
                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>

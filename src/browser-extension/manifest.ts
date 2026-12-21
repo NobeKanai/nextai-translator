@@ -51,12 +51,7 @@ export function getManifest(browser: 'firefox' | 'chromium') {
             },
         },
 
-        host_permissions: [
-            'https://*.openai.com/',
-            'https://api.anthropic.com/',
-            'https://*.googleapis.com/',
-            'https://*.githubusercontent.com/',
-        ],
+        host_permissions: ['https://*.openai.com/', 'https://api.anthropic.com/', 'https://*.googleapis.com/'],
     }
 
     const webdavHosts = ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*', 'http://[::1]/*']

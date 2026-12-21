@@ -3,21 +3,18 @@ import _ from 'underscore'
 import { Tabs, Tab, StyledTabList, StyledTabPanel } from 'baseui-sd/tabs-motion'
 import icon from '../assets/images/icon-large.png'
 import beams from '../assets/images/beams.jpg'
-import wechat from '../assets/images/wechat.png'
-import alipay from '../assets/images/alipay.png'
 import toast from 'react-hot-toast'
 import * as utils from '../utils'
 import { Client as Styletron } from 'styletron-engine-atomic'
 import { Provider as StyletronProvider } from 'styletron-react'
-import { BaseProvider, LightTheme } from 'baseui-sd'
-import { FormControl } from 'baseui-sd/form-control'
+import { BaseProvider } from 'baseui-sd'
 import { Input } from 'baseui-sd/input'
 import { createForm } from './Form'
-import { Button, ButtonProps } from 'baseui-sd/button'
+import { Button } from 'baseui-sd/button'
 import { TranslateMode } from '../translate'
-import { Select, Value, Option, SelectProps, Options } from 'baseui-sd/select'
+import { Select, Value, Option, Options } from 'baseui-sd/select'
 import { Checkbox } from 'baseui-sd/checkbox'
-import { LangCode, supportedLanguages } from '../lang'
+import { supportedLanguages } from '../lang'
 import { useRecordHotkeys } from 'react-hotkeys-hook'
 import { createUseStyles } from 'react-jss'
 import clsx from 'clsx'
@@ -27,39 +24,16 @@ import { IoCloseCircle, IoRefreshSharp, IoSettingsOutline, IoSyncOutline } from 
 import { useTranslation } from 'react-i18next'
 import AppConfig from '../../../package.json'
 import { useSettings } from '../hooks/useSettings'
-import { defaultTTSProvider, langCode2TTSLang, ttsLangTestTextMap } from '../tts'
-import { RiDeleteBin5Line } from 'react-icons/ri'
-import { IoIosHelpCircleOutline, IoIosSave, IoMdAdd } from 'react-icons/io'
-import { TTSProvider } from '../tts/types'
+import { IoIosSave } from 'react-icons/io'
 import { useThemeType } from '../hooks/useThemeType'
-import { Slider } from 'baseui-sd/slider'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { actionService } from '../services/action'
-import { Action } from '../internal-services/db'
 import { GlobalSuspense } from './GlobalSuspense'
-import { Modal, ModalBody, ModalButton, ModalFooter, ModalHeader } from 'baseui-sd/modal'
 import { Provider, engineIcons, getEngine } from '../engines'
 import { IModel } from '../engines/interfaces'
 import { BsKeyboard } from 'react-icons/bs'
 import { Cell, Grid } from 'baseui-sd/layout-grid'
-import {
-    II18nPromotionContent,
-    IPromotionResponse,
-    fetchPromotions,
-    II18nPromotionContentItem,
-    choicePromotionItem,
-    IPromotionItem,
-} from '../services/promotion'
-import useSWR from 'swr'
-import { Markdown } from './Markdown'
-import { usePromotionShowed } from '../hooks/usePromotionShowed'
-import { Skeleton } from 'baseui-sd/skeleton'
-import { SpeakerIcon } from './SpeakerIcon'
 import Toaster from './Toaster'
-import { RxSpeakerLoud } from 'react-icons/rx'
-import { Notification } from 'baseui-sd/notification'
-import { usePromotionNeverDisplay } from '../hooks/usePromotionNeverDisplay'
-import { CUSTOM_MODEL_ID } from '../constants'
+import { builtinActionModes, CUSTOM_MODEL_ID } from '../constants'
 import { sortModelOptions } from './model-option-filter'
 import useResizeObserver from 'use-resize-observer'
 import NumberInput from './NumberInput'
@@ -120,7 +94,6 @@ interface ITranslateModeSelectorProps {
 }
 
 function TranslateModeSelector({ value, onChange, onBlur }: ITranslateModeSelectorProps) {
-    const actions = useLiveQuery(() => actionService.list())
     const { t } = useTranslation()
 
     return (
@@ -139,18 +112,13 @@ function TranslateModeSelector({ value, onChange, onBlur }: ITranslateModeSelect
             onChange={(params) => {
                 onChange?.(params.value[0].id as TranslateMode | 'nop')
             }}
-            options={
-                [
-                    { label: t('Nop'), id: 'nop' },
-                    ...(actions?.map((item) => ({
-                        label: item.mode ? t(item.name) : item.name,
-                        id: item.mode ? item.mode : String(item.id),
-                    })) ?? []),
-                ] as {
-                    label: string
-                    id: string
-                }[]
-            }
+            options={[
+                { label: t('Nop'), id: 'nop' },
+                ...builtinActionModes.map((item) => ({
+                    label: t(item.name),
+                    id: item.mode,
+                })),
+            ]}
         />
     )
 }
@@ -217,417 +185,6 @@ function ThinkingLevelSelector({ value, onChange, onBlur }: IThinkingLevelSelect
                 { id: 'high', label: t('High') },
             ]}
         />
-    )
-}
-
-const useTTSSettingsStyles = createUseStyles({
-    voiceSelector: {
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: '6px',
-        width: '100%',
-    },
-    tickBar: (props: IThemedStyleProps) => ({
-        color: props.theme.colors.contentPrimary,
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingRight: '16px',
-        paddingLeft: '16px',
-    }),
-})
-
-interface ISpeakerButtonProps extends ButtonProps {
-    iconSize?: number
-    provider?: TTSProvider
-    lang: LangCode
-    voice: string
-    rate?: number
-    volume?: number
-    text?: string
-}
-
-function SpeakerButton({
-    iconSize = 13,
-    provider,
-    text: text_,
-    lang,
-    voice,
-    rate,
-    volume,
-    ...buttonProps
-}: ISpeakerButtonProps) {
-    const text = text_ ?? ttsLangTestTextMap[lang]
-
-    return (
-        <Button
-            shape='circle'
-            size='mini'
-            {...buttonProps}
-            onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                const target = e.target as HTMLButtonElement
-                target.querySelector('div')?.click()
-            }}
-        >
-            <SpeakerIcon
-                size={iconSize}
-                provider={provider}
-                text={text}
-                lang={lang}
-                voice={voice}
-                rate={rate}
-                volume={volume}
-            />
-        </Button>
-    )
-}
-
-interface ITTSVoicesSettingsProps {
-    value?: ISettings['tts']
-    onChange?: (value: ISettings['tts']) => void
-    onBlur?: () => void
-}
-
-const ttsProviderOptions: {
-    label: string
-    id: TTSProvider
-    title?: string
-}[] = [{ label: 'System Default', id: 'WebSpeech' }]
-
-function TTSVoicesSettings({ value, onChange, onBlur }: ITTSVoicesSettingsProps) {
-    console.debug('render tts voices settings')
-
-    const { t } = useTranslation()
-    const { theme, themeType } = useTheme()
-
-    const styles = useTTSSettingsStyles({ theme, themeType })
-
-    const [showLangSelector, setShowLangSelector] = useState(false)
-
-    const [supportedVoices, setSupportedVoices] = useState<SpeechSynthesisVoice[]>([])
-
-    const { data: webSpeechVoices, isLoading: isVoicesLoading } = useSWR('webSpeechVoices', async () => {
-        return speechSynthesis.getVoices()
-    })
-
-    useEffect(() => {
-        setSupportedVoices(webSpeechVoices ?? [])
-    }, [webSpeechVoices])
-
-    const getLangOptions = useCallback(
-        (lang: string) => {
-            return supportedLanguages.reduce((acc, [langCode, label]) => {
-                const ttsLang = langCode2TTSLang[langCode]
-                if (ttsLang && supportedVoices.find((v) => v.lang === ttsLang)) {
-                    if (value?.voices?.find((item) => item.lang === langCode) && langCode !== lang) {
-                        return acc
-                    }
-                    return [
-                        ...acc,
-                        {
-                            id: langCode,
-                            label,
-                        } as Option,
-                    ]
-                }
-                return acc
-            }, [] as Value)
-        },
-        [value?.voices, supportedVoices]
-    )
-
-    const getVoiceOptions = useCallback(
-        (lang: LangCode) => {
-            const ttsLang = langCode2TTSLang[lang]
-            return supportedVoices
-                .filter((v) => v.lang.split('-')[0] === lang || v.lang === ttsLang)
-                .filter((v, idx, items) => items.findIndex((item) => item.name === v.name) === idx)
-                .map((sv) => ({
-                    id: sv.voiceURI,
-                    label: (
-                        <div
-                            style={{
-                                display: 'flex',
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                gap: 8,
-                            }}
-                            key={sv.voiceURI}
-                        >
-                            <SpeakerButton
-                                shape='round'
-                                kind='secondary'
-                                iconSize={12}
-                                overrides={{
-                                    Root: {
-                                        style: {
-                                            padding: '4px',
-                                        },
-                                    },
-                                }}
-                                provider={value?.provider}
-                                lang={lang}
-                                voice={sv.voiceURI}
-                                volume={value?.volume}
-                                rate={value?.rate}
-                            />
-                            {sv.name}
-                        </div>
-                    ),
-                    lang: sv.lang,
-                }))
-        },
-        [supportedVoices, value?.provider, value?.rate, value?.volume]
-    )
-
-    const handleDeleteLang = useCallback(
-        (lang: string) => {
-            const voices = value?.voices ?? []
-            const newVoices = voices.filter((item) => {
-                return item.lang !== lang
-            })
-            onChange?.({ ...value, voices: newVoices })
-        },
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [value]
-    )
-
-    const handleChangeLang = useCallback(
-        (prevLang: LangCode, newLang: LangCode) => {
-            const voices = value?.voices ?? []
-            const newVoices = voices.map((item) => {
-                if (item.lang === prevLang) {
-                    return {
-                        lang: newLang,
-                        voice: '',
-                    }
-                }
-                return item
-            })
-            onChange?.({ ...value, voices: newVoices })
-        },
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [value]
-    )
-
-    const handleAddLang = useCallback(
-        (lang: LangCode) => {
-            const voices = value?.voices ?? []
-            onChange?.({
-                ...value,
-                voices: [
-                    ...voices,
-                    {
-                        lang,
-                        voice: '',
-                    },
-                ],
-            })
-            setShowLangSelector(false)
-        },
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [value]
-    )
-
-    const handleChangeVoice = useCallback(
-        (lang: string, voice: string) => {
-            const voices = value?.voices ?? []
-            const newVoices = voices.map((item) => {
-                if (item.lang === lang) {
-                    return {
-                        ...item,
-                        voice,
-                    }
-                }
-                return item
-            })
-            onChange?.({ ...value, voices: newVoices })
-        },
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [value]
-    )
-
-    const handleChangeProvider = useCallback(
-        (provider: TTSProvider) => {
-            onChange?.({ ...value, provider })
-        },
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [value]
-    )
-
-    const fieldLabel = (text: string) => (
-        <div style={{ flexShrink: 0, padding: '0.25em 0', fontSize: '1.2em', fontWeight: 600 }}>{text}</div>
-    )
-
-    return (
-        <>
-            <FormControl label={fieldLabel(t('Provider'))}>
-                <Select
-                    size='compact'
-                    searchable={false}
-                    clearable={false}
-                    options={ttsProviderOptions.map((option) => ({ id: option.id, label: t(option.label) }))}
-                    value={[{ id: value?.provider ?? defaultTTSProvider }]}
-                    onChange={({ option }) => option && handleChangeProvider(option.id as TTSProvider)}
-                    onBlur={onBlur}
-                />
-            </FormControl>
-            <FormControl label={fieldLabel(t('Rate'))}>
-                <Slider
-                    min={1}
-                    max={20}
-                    step={1}
-                    value={[value?.rate ?? 10]}
-                    onChange={(params) => onChange?.({ ...value, rate: params.value[0] })}
-                    overrides={{
-                        ThumbValue: () => null,
-                        InnerThumb: () => null,
-                        TickBar: () => (
-                            <div className={styles.tickBar}>
-                                <div>{t('Slow')}</div>
-                                <div>{t('Fast')}</div>
-                            </div>
-                        ),
-                    }}
-                />
-            </FormControl>
-            <FormControl label={fieldLabel(t('Volume'))}>
-                <Slider
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={[value?.volume ?? 100]}
-                    onChange={(params) => onChange?.({ ...value, volume: params.value[0] })}
-                    overrides={{
-                        ThumbValue: () => null,
-                        InnerThumb: () => null,
-                        TickBar: () => (
-                            <div className={styles.tickBar}>
-                                <div>{t('Quiet')}</div>
-                                <div>{t('Loud')}</div>
-                            </div>
-                        ),
-                    }}
-                />
-            </FormControl>
-            <FormControl label={fieldLabel(t('Voice'))}>
-                <div>
-                    <div
-                        style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: 10,
-                        }}
-                    >
-                        {isVoicesLoading && <Skeleton rows={6} height='300px' width='100%' animation />}
-                        {!isVoicesLoading &&
-                            (value?.voices ?? []).map(({ lang, voice }) => {
-                                const langOptions = getLangOptions(lang)
-                                const selectedLang = langOptions.find((opt) => opt.id === lang)
-                                const voiceOptions = getVoiceOptions(lang)
-                                const selectedVoice = voiceOptions.find((opt) => opt.id === voice)
-                                return (
-                                    <div className={styles.voiceSelector} key={lang}>
-                                        <Select
-                                            key={`lang-${lang}`}
-                                            size='mini'
-                                            clearable={false}
-                                            options={langOptions}
-                                            placeholder={t('Please select a language')}
-                                            overrides={{
-                                                Root: {
-                                                    style: {
-                                                        flex: '1 1 128px',
-                                                        minWidth: 0,
-                                                    },
-                                                },
-                                            }}
-                                            onChange={({ option }) => handleChangeLang(lang, option?.id as LangCode)}
-                                            value={selectedLang ? [{ id: selectedLang.id }] : undefined}
-                                        />
-                                        <Select
-                                            size='mini'
-                                            options={voiceOptions}
-                                            placeholder={t('Please select a voice')}
-                                            overrides={{
-                                                Root: {
-                                                    style: {
-                                                        flex: '2 1 180px',
-                                                        minWidth: 0,
-                                                    },
-                                                },
-                                            }}
-                                            value={selectedVoice ? [{ id: selectedVoice.id }] : undefined}
-                                            onChange={({ option }) => handleChangeVoice(lang, option?.id as string)}
-                                            clearable={false}
-                                            onBlur={onBlur}
-                                            autoFocus={!selectedVoice}
-                                        />
-                                        <Button
-                                            shape='circle'
-                                            size='mini'
-                                            overrides={{
-                                                Root: {
-                                                    style: {
-                                                        flexShrink: 0,
-                                                    },
-                                                },
-                                            }}
-                                            onClick={(e) => {
-                                                e.preventDefault()
-                                                e.stopPropagation()
-                                                handleDeleteLang(lang)
-                                            }}
-                                        >
-                                            <RiDeleteBin5Line size={12} />
-                                        </Button>
-                                    </div>
-                                )
-                            })}
-                    </div>
-                    <div
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 10,
-                            marginTop: 10,
-                        }}
-                    >
-                        {showLangSelector && (
-                            <Select
-                                size='mini'
-                                placeholder={t('Please select a language')}
-                                clearable={false}
-                                options={getLangOptions('')}
-                                onChange={({ option }) => handleAddLang(option?.id as LangCode)}
-                                autoFocus
-                            />
-                        )}
-                        <Button
-                            size='mini'
-                            overrides={{
-                                Root: {
-                                    style: {
-                                        flexShrink: 0,
-                                    },
-                                },
-                            }}
-                            startEnhancer={() => <IoMdAdd size={12} />}
-                            onClick={(e) => {
-                                e.preventDefault()
-                                e.stopPropagation()
-                                setShowLangSelector(true)
-                            }}
-                        >
-                            {t('Add')}
-                        </Button>
-                    </div>
-                </div>
-            </FormControl>
-        </>
     )
 }
 
@@ -912,65 +469,7 @@ function SelectInputElementsCheckbox({ value, onChange, onBlur }: SelectInputEle
     )
 }
 
-interface UseCompactLookupCheckboxProps {
-    value?: boolean
-    onChange?: (value: boolean) => void
-    onBlur?: () => void
-}
-
-function UseCompactLookupCheckbox({ value, onChange, onBlur }: UseCompactLookupCheckboxProps) {
-    return (
-        <Checkbox
-            checkmarkType='toggle_round'
-            checked={value}
-            onChange={(e) => {
-                onChange?.(e.target.checked)
-                onBlur?.()
-            }}
-        />
-    )
-}
-
 const useStyles = createUseStyles({
-    headerPromotion: (props: IThemedStyleProps) => {
-        return {
-            '& p': {
-                margin: '1px 0',
-            },
-            '& a': {
-                color: props.theme.colors.contentPrimary,
-                textDecoration: 'underline',
-            },
-        }
-    },
-    promotion: (props: IThemedStyleProps) => {
-        return {
-            'display': 'flex',
-            'flexDirection': 'column',
-            'gap': '3px',
-            'borderRadius': '0.31rem',
-            'padding': '0.15rem 0.4rem',
-            'color': props.themeType === 'dark' ? props.theme.colors.black : props.theme.colors.contentPrimary,
-            'backgroundColor': props.theme.colors.warning100,
-            '& p': {
-                margin: '2px 0',
-            },
-            '& a': {
-                color: props.themeType === 'dark' ? props.theme.colors.black : props.theme.colors.contentPrimary,
-                textDecoration: 'underline',
-            },
-        }
-    },
-    disclaimer: (props: IThemedStyleProps) => {
-        return {
-            'color': props.theme.colors.contentPrimary,
-            'lineHeight': 1.8,
-            '& a': {
-                color: props.theme.colors.contentPrimary,
-                textDecoration: 'underline',
-            },
-        }
-    },
     footer: (props: IThemedStyleProps) => ({
         color: props.theme.colors.contentSecondary,
         position: 'absolute',
@@ -1123,14 +622,7 @@ function HotkeyRecorder({ value, onChange, onBlur, testId }: IHotkeyRecorderProp
     )
 }
 
-interface IAddProviderIconsProps {
-    options: Options
-    currentProvider?: Provider
-    hasPromotion?: boolean
-    theme: typeof LightTheme
-}
-
-const addProviderIcons = ({ options, currentProvider, hasPromotion, theme }: IAddProviderIconsProps) => {
+const addProviderIcons = (options: Options) => {
     if (!Array.isArray(options)) {
         return options
     }
@@ -1142,46 +634,21 @@ const addProviderIcons = ({ options, currentProvider, hasPromotion, theme }: IAd
         if (!icon) {
             return item
         }
-        let label = (
-            <div
-                style={{
-                    display: 'flex',
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 8,
-                }}
-            >
-                {React.createElement(icon, { size: 10 }, [])}
-                {item.label}
-            </div>
-        )
-        if (item.id === 'OpenAI') {
-            label = (
+        return {
+            ...item,
+            label: (
                 <div
                     style={{
                         display: 'flex',
                         flexDirection: 'row',
                         alignItems: 'center',
-                        gap: 10,
+                        gap: 8,
                     }}
                 >
-                    {label}
-                    {hasPromotion && currentProvider !== 'OpenAI' && (
-                        <div
-                            style={{
-                                width: '0.45rem',
-                                height: '0.45rem',
-                                borderRadius: '50%',
-                                backgroundColor: theme.colors.warning300,
-                            }}
-                        />
-                    )}
+                    {React.createElement(icon, { size: 10 }, [])}
+                    {item.label}
                 </div>
-            )
-        }
-        return {
-            ...item,
-            label,
+            ),
         }
     })
 }
@@ -1189,23 +656,9 @@ const addProviderIcons = ({ options, currentProvider, hasPromotion, theme }: IAd
 interface IProviderSelectorProps {
     value?: Provider
     onChange?: (value: Provider) => void
-    hasPromotion?: boolean
 }
 
-export function ProviderSelector({ value, onChange, hasPromotion }: IProviderSelectorProps) {
-    const { theme } = useTheme()
-
-    let overrides: SelectProps['overrides'] = undefined
-    if (hasPromotion && value !== 'OpenAI') {
-        overrides = {
-            ControlContainer: {
-                style: {
-                    borderColor: theme.colors.warning300,
-                },
-            },
-        }
-    }
-
+export function ProviderSelector({ value, onChange }: IProviderSelectorProps) {
     const options = [
         { label: 'OpenAI (OpenAI-Compatible)', id: 'OpenAI' },
         { label: 'Claude', id: 'Claude' },
@@ -1217,7 +670,6 @@ export function ProviderSelector({ value, onChange, hasPromotion }: IProviderSel
 
     return (
         <Select
-            overrides={overrides}
             size='compact'
             searchable={false}
             clearable={false}
@@ -1231,12 +683,7 @@ export function ProviderSelector({ value, onChange, hasPromotion }: IProviderSel
             onChange={(params) => {
                 onChange?.(params.value[0].id as Provider | 'OpenAI')
             }}
-            options={addProviderIcons({
-                options,
-                currentProvider: value,
-                hasPromotion,
-                theme,
-            })}
+            options={addProviderIcons(options)}
         />
     )
 }
@@ -1247,8 +694,6 @@ interface IInnerSettingsProps {
     showFooter?: boolean
     showSync?: boolean
     onSave?: (oldSettings: ISettings) => void
-    headerPromotionID?: string
-    openaiAPIKeyPromotionID?: string
 }
 
 interface ISettingsProps extends IInnerSettingsProps {
@@ -1265,216 +710,6 @@ export function Settings({ engine, ...props }: ISettingsProps) {
                 </GlobalSuspense>
             </BaseProvider>
         </StyletronProvider>
-    )
-}
-
-interface IPerActionModelConfigProps {
-    settings: ISettings
-    hidden?: boolean
-}
-
-// Persist selected action across Settings open/close cycles
-let lastSelectedActionId: number | undefined
-
-function PerActionModelConfig({ settings, hidden }: IPerActionModelConfigProps) {
-    const { t } = useTranslation()
-    const actions = useLiveQuery(() => actionService.list(), [])
-    const [selectedActionId, setSelectedActionId] = useState<number | undefined>(lastSelectedActionId)
-    const [selectedAction, setSelectedAction] = useState<Action | undefined>(undefined)
-    const [useCustomModel, setUseCustomModel] = useState(false)
-    const [actionProvider, setActionProvider] = useState<Provider | undefined>(undefined)
-    const [actionModel, setActionModel] = useState<string | undefined>(undefined)
-    const [isCustomModelName, setIsCustomModelName] = useState(false)
-    const [actionThinking, setActionThinking] = useState(false)
-    const [actionThinkingLevel, setActionThinkingLevel] = useState<string>('medium')
-
-    // When actions load, default to first action (or restore last selection)
-    useEffect(() => {
-        if (actions && actions.length > 0 && selectedActionId === undefined) {
-            setSelectedActionId(actions[0].id)
-        }
-    }, [actions, selectedActionId])
-
-    // Persist selected action for next Settings open
-    useEffect(() => {
-        lastSelectedActionId = selectedActionId
-    }, [selectedActionId])
-
-    // When selected action changes, load its settings
-    useEffect(() => {
-        if (!actions || selectedActionId === undefined) return
-        const action = actions.find((a) => a.id === selectedActionId)
-        setSelectedAction(action)
-        if (action) {
-            const hasCustom = !!(action.provider || action.apiModel)
-            setUseCustomModel(hasCustom)
-            setActionProvider(action.provider || settings.provider)
-            setActionModel(action.apiModel || '')
-            setIsCustomModelName(false)
-            setActionThinking(action.thinking ?? false)
-            setActionThinkingLevel(action.thinkingLevel ?? 'medium')
-        }
-    }, [actions, selectedActionId, settings.provider])
-
-    const handleSave = useCallback(
-        async (provider?: Provider, model?: string, enabled?: boolean, thinking?: boolean, thinkingLevel?: string) => {
-            if (!selectedAction) return
-            const shouldEnable = enabled !== undefined ? enabled : useCustomModel
-            if (shouldEnable) {
-                await actionService.update(selectedAction, {
-                    provider: provider ?? actionProvider,
-                    apiModel: model ?? actionModel,
-                    thinking: thinking ?? actionThinking,
-                    thinkingLevel: (thinkingLevel ?? actionThinkingLevel) as 'low' | 'medium' | 'high',
-                })
-            } else {
-                // Explicitly clear per-action overrides
-                await actionService.update(selectedAction, {
-                    provider: undefined,
-                    apiModel: undefined,
-                    thinking: undefined,
-                    thinkingLevel: undefined,
-                })
-            }
-        },
-        [selectedAction, useCustomModel, actionProvider, actionModel, actionThinking, actionThinkingLevel]
-    )
-
-    const actionOptions = useMemo(() => {
-        if (!actions) return []
-        return actions.map((action) => ({
-            id: action.id,
-            label: action.mode ? t(action.name) : action.name,
-        }))
-    }, [actions, t])
-
-    const apiKey = actionProvider ? utils.getAPIKeyForProvider(actionProvider, settings) : undefined
-
-    const fieldLabel = (text: string) => (
-        <div style={{ flexShrink: 0, padding: '0.25em 0', fontSize: '1.2em', fontWeight: 600 }}>{text}</div>
-    )
-
-    if (hidden) {
-        return null
-    }
-
-    return (
-        <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid rgba(128,128,128,0.2)' }}>
-            <FormControl
-                label={fieldLabel(t('Per-Action Model'))}
-                caption={t('Select an action to configure its model')}
-            >
-                <Select
-                    size='compact'
-                    searchable={false}
-                    clearable={false}
-                    value={selectedActionId !== undefined ? [{ id: selectedActionId }] : []}
-                    onChange={(params) => {
-                        const id = params.value[0]?.id as number
-                        setSelectedActionId(id)
-                    }}
-                    options={actionOptions}
-                />
-            </FormControl>
-            {selectedAction && (
-                <>
-                    <FormControl
-                        label={fieldLabel(t('Use custom model for this action'))}
-                        caption={!useCustomModel ? t('Using global settings') : undefined}
-                    >
-                        <Checkbox
-                            checkmarkType='toggle_round'
-                            checked={useCustomModel}
-                            onChange={(e) => {
-                                const checked = (e.target as HTMLInputElement).checked
-                                setUseCustomModel(checked)
-                                handleSave(actionProvider, actionModel, checked)
-                            }}
-                        />
-                    </FormControl>
-                    {useCustomModel && (
-                        <>
-                            <FormControl label={fieldLabel(t('Action Provider'))}>
-                                <ProviderSelector
-                                    value={actionProvider}
-                                    onChange={(provider) => {
-                                        setActionProvider(provider)
-                                        setActionModel('')
-                                        handleSave(provider, '', true)
-                                    }}
-                                />
-                            </FormControl>
-                            <FormControl label={fieldLabel(t('Action Model'))}>
-                                <APIModelSelector
-                                    currentProvider={actionProvider || settings.provider}
-                                    provider={actionProvider || settings.provider}
-                                    apiKey={apiKey}
-                                    value={isCustomModelName ? CUSTOM_MODEL_ID : actionModel}
-                                    onChange={(model) => {
-                                        if (model === CUSTOM_MODEL_ID) {
-                                            setIsCustomModelName(true)
-                                            setActionModel('')
-                                        } else {
-                                            setIsCustomModelName(false)
-                                            setActionModel(model)
-                                            handleSave(actionProvider, model, true)
-                                        }
-                                    }}
-                                />
-                            </FormControl>
-                            {isCustomModelName && (
-                                <FormControl label={fieldLabel(t('Custom Model Name'))}>
-                                    <Input
-                                        size='compact'
-                                        placeholder='e.g. claude-sonnet-4-20250514'
-                                        value={actionModel || ''}
-                                        onChange={(e) => {
-                                            const val = (e.target as HTMLInputElement).value
-                                            setActionModel(val)
-                                        }}
-                                        onBlur={() => {
-                                            handleSave(actionProvider, actionModel, true)
-                                        }}
-                                    />
-                                </FormControl>
-                            )}
-                            {actionProvider === 'Claude' && (
-                                <>
-                                    <FormControl label={fieldLabel(t('Enable Extended Thinking'))}>
-                                        <Checkbox
-                                            checkmarkType='toggle_round'
-                                            checked={actionThinking}
-                                            onChange={(e) => {
-                                                const checked = (e.target as HTMLInputElement).checked
-                                                setActionThinking(checked)
-                                                handleSave(
-                                                    actionProvider,
-                                                    actionModel,
-                                                    true,
-                                                    checked,
-                                                    actionThinkingLevel
-                                                )
-                                            }}
-                                        />
-                                    </FormControl>
-                                    {actionThinking && (
-                                        <FormControl label={fieldLabel(t('Thinking Level'))}>
-                                            <ThinkingLevelSelector
-                                                value={actionThinkingLevel}
-                                                onChange={(level) => {
-                                                    setActionThinkingLevel(level)
-                                                    handleSave(actionProvider, actionModel, true, actionThinking, level)
-                                                }}
-                                            />
-                                        </FormControl>
-                                    )}
-                                </>
-                            )}
-                        </>
-                    )}
-                </>
-            )}
-        </div>
     )
 }
 
@@ -1502,27 +737,7 @@ function SettingsTabPanel(props: any) {
     )
 }
 
-export function InnerSettings({
-    onSave,
-    showFooter = false,
-    showSync = false,
-    openaiAPIKeyPromotionID,
-    headerPromotionID,
-}: IInnerSettingsProps) {
-    const { data: promotions, mutate: refetchPromotions } = useSWR<IPromotionResponse>('promotions', fetchPromotions)
-
-    useEffect(() => {
-        const timer = setInterval(
-            () => {
-                refetchPromotions()
-            },
-            1000 * 60 * 10
-        )
-        return () => {
-            clearInterval(timer)
-        }
-    }, [refetchPromotions])
-
+export function InnerSettings({ onSave, showFooter = false, showSync = false }: IInnerSettingsProps) {
     const showWebDAV = utils.isBrowserExtensionOptions() || showSync
 
     const { theme, themeType } = useTheme()
@@ -1761,8 +976,6 @@ export function InnerSettings({
         }
     }, [showFooter, hasInnerScroller])
 
-    const [showBuyMeACoffee, setShowBuyMeACoffee] = useState(false)
-
     const [activeTab, setActiveTab] = useState('general')
 
     const [isScrolled, setIsScrolled] = useState(window.scrollY > 0)
@@ -1837,100 +1050,6 @@ export function InnerSettings({
             },
         },
     }
-
-    const getI18nPromotionContent = (contentItem: II18nPromotionContentItem) => {
-        let c =
-            contentItem.content[
-                (values.i18n as keyof II18nPromotionContent | undefined) ?? contentItem.fallback_language
-            ]
-        if (!c) {
-            c = contentItem.content[contentItem.fallback_language]
-        }
-        return c
-    }
-
-    const renderI18nPromotionContent = (contentItem: II18nPromotionContentItem) => {
-        if (contentItem.format === 'text') {
-            return <span>{getI18nPromotionContent(contentItem)}</span>
-        }
-
-        if (contentItem.format === 'html') {
-            return (
-                <div
-                    dangerouslySetInnerHTML={{
-                        __html: getI18nPromotionContent(contentItem) ?? '',
-                    }}
-                />
-            )
-        }
-
-        if (contentItem.format === 'markdown') {
-            return <Markdown linkTarget='_blank'>{getI18nPromotionContent(contentItem) ?? ''}</Markdown>
-        }
-
-        return <div />
-    }
-
-    const [disclaimerAgreeLink, setDisclaimerAgreeLink] = useState<string>()
-    const [disclaimerPromotion, setDisclaimerPromotion] = useState<IPromotionItem>()
-
-    const [openaiAPIKeyPromotion, setOpenaiAPIKeyPromotion] = useState<IPromotionItem>()
-
-    useEffect(() => {
-        let disposed = false
-        if (openaiAPIKeyPromotionID) {
-            setOpenaiAPIKeyPromotion(promotions?.openai_api_key?.find((item) => item.id === openaiAPIKeyPromotionID))
-        } else {
-            choicePromotionItem(promotions?.openai_api_key).then((item) => {
-                if (!disposed) {
-                    setOpenaiAPIKeyPromotion(item)
-                }
-            })
-        }
-        return () => {
-            disposed = true
-        }
-    }, [openaiAPIKeyPromotionID, promotions?.openai_api_key])
-
-    const [headerPromotion, setHeaderPromotion] = useState<IPromotionItem>()
-
-    useEffect(() => {
-        let disposed = false
-        if (headerPromotionID) {
-            setHeaderPromotion(promotions?.settings_header?.find((item) => item.id === headerPromotionID))
-        } else {
-            choicePromotionItem(promotions?.settings_header).then((item) => {
-                if (!disposed) {
-                    setHeaderPromotion(item)
-                }
-            })
-        }
-        return () => {
-            disposed = true
-        }
-    }, [headerPromotionID, promotions?.settings_header])
-
-    const { promotionShowed: openaiAPIKeyPromotionShowed, setPromotionShowed: setOpenaiAPIKeyPromotionShowed } =
-        usePromotionShowed(openaiAPIKeyPromotion)
-
-    const { setPromotionShowed: setHeaderPromotionShowed } = usePromotionShowed(headerPromotion)
-
-    useEffect(() => {
-        setHeaderPromotionShowed(true)
-    }, [setHeaderPromotionShowed])
-
-    const {
-        promotionNeverDisplay: headerPromotionNeverDisplay,
-        setPromotionNeverDisplay: setHeaderPromotionNeverDisplay,
-    } = usePromotionNeverDisplay(headerPromotion)
-
-    const isOpenAI = values.provider === 'OpenAI'
-
-    useEffect(() => {
-        if (isOpenAI) {
-            setOpenaiAPIKeyPromotionShowed(true)
-        }
-    }, [setOpenaiAPIKeyPromotionShowed, isOpenAI])
 
     console.debug('render settings')
 
@@ -2042,23 +1161,6 @@ export function InnerSettings({
                             </a>
                         ) : null}
                     </h2>
-                    <div
-                        style={{
-                            flexGrow: 1,
-                        }}
-                    />
-                    <div>
-                        <Button
-                            kind='secondary'
-                            size='mini'
-                            onClick={(e) => {
-                                e.stopPropagation()
-                                setShowBuyMeACoffee(true)
-                            }}
-                        >
-                            {'❤️  ' + t('Buy me a coffee')}
-                        </Button>
-                    </div>
                 </div>
                 <Tabs
                     overrides={tabsOverrides}
@@ -2074,14 +1176,6 @@ export function InnerSettings({
                         key='general'
                         artwork={() => {
                             return <IoSettingsOutline size={14} />
-                        }}
-                        overrides={tabOverrides}
-                    />
-                    <Tab
-                        title={t('TTS')}
-                        key='tts'
-                        artwork={() => {
-                            return <RxSpeakerLoud size={14} />
                         }}
                         overrides={tabOverrides}
                     />
@@ -2135,47 +1229,6 @@ export function InnerSettings({
                         : undefined
                 }
             >
-                {headerPromotion && !headerPromotionNeverDisplay && (
-                    <div
-                        className={styles.headerPromotion}
-                        onClick={(e) => {
-                            if ((e.target as HTMLElement).tagName === 'A') {
-                                const href = (e.target as HTMLAnchorElement).href
-                                if (href && href.startsWith('http')) {
-                                    e.preventDefault()
-                                    e.stopPropagation()
-                                    setDisclaimerPromotion(headerPromotion)
-                                    setDisclaimerAgreeLink(href)
-                                }
-                            }
-                        }}
-                    >
-                        <Notification
-                            overrides={{
-                                Body: {
-                                    style: {
-                                        width: 'auto',
-                                        fontSize: '12px',
-                                        lineHeight: '1.6',
-                                        marginTop: '10px',
-                                        marginBottom: '0px',
-                                        paddingInlineStart: '14px',
-                                        paddingInlineEnd: '8px',
-                                        paddingTop: '6px',
-                                        paddingBottom: '6px',
-                                        color: theme.colors.contentPrimary,
-                                    },
-                                },
-                            }}
-                            closeable={headerPromotion.can_never_display}
-                            onClose={() => {
-                                setHeaderPromotionNeverDisplay(true)
-                            }}
-                        >
-                            {renderI18nPromotionContent(headerPromotion.promotion)}
-                        </Notification>
-                    </div>
-                )}
                 {showWebDAV && (
                     <div hidden={activeTab !== 'webdav'} style={{ padding: '20px 25px' }}>
                         <WebDAVSettings
@@ -2203,35 +1256,8 @@ export function InnerSettings({
                             <FormItem name='i18n' label={t('i18n')}>
                                 <Ii18nSelector onBlur={onBlur} />
                             </FormItem>
-                            <FormItem
-                                name='provider'
-                                label={
-                                    <div
-                                        style={{
-                                            display: 'flex',
-                                            flexDirection: 'row',
-                                            alignItems: 'center',
-                                            gap: 10,
-                                        }}
-                                    >
-                                        {t('Default service provider')}
-                                        {openaiAPIKeyPromotion !== undefined && !openaiAPIKeyPromotionShowed && (
-                                            <div
-                                                style={{
-                                                    width: '0.45rem',
-                                                    height: '0.45rem',
-                                                    borderRadius: '50%',
-                                                    backgroundColor: theme.colors.warning300,
-                                                }}
-                                            />
-                                        )}
-                                    </div>
-                                }
-                                required
-                            >
-                                <ProviderSelector
-                                    hasPromotion={openaiAPIKeyPromotion !== undefined && !openaiAPIKeyPromotionShowed}
-                                />
+                            <FormItem name='provider' label={t('Default service provider')} required>
+                                <ProviderSelector />
                             </FormItem>
                             <div
                                 style={{
@@ -2392,44 +1418,6 @@ export function InnerSettings({
                                                     'to get your API Key. You can separate multiple API Keys with English commas to achieve quota doubling and load balancing.'
                                                 )}
                                             </div>
-                                            {openaiAPIKeyPromotion && (
-                                                <div className={styles.promotion}>
-                                                    <div
-                                                        onClick={(e) => {
-                                                            if ((e.target as HTMLElement).tagName === 'A') {
-                                                                const href = (e.target as HTMLAnchorElement).href
-                                                                if (href && href.startsWith('http')) {
-                                                                    e.preventDefault()
-                                                                    e.stopPropagation()
-                                                                    setDisclaimerPromotion(openaiAPIKeyPromotion)
-                                                                    setDisclaimerAgreeLink(href)
-                                                                }
-                                                            }
-                                                        }}
-                                                    >
-                                                        {renderI18nPromotionContent(openaiAPIKeyPromotion.promotion)}
-                                                    </div>
-                                                    {openaiAPIKeyPromotion.configuration_doc_link && (
-                                                        <div
-                                                            style={{
-                                                                display: 'flex',
-                                                                flexDirection: 'row',
-                                                                alignItems: 'center',
-                                                                gap: 3,
-                                                            }}
-                                                        >
-                                                            <IoIosHelpCircleOutline size={12} />
-                                                            <a
-                                                                href={openaiAPIKeyPromotion.configuration_doc_link}
-                                                                target='_blank'
-                                                                rel='noreferrer'
-                                                            >
-                                                                {t('How to Use')}
-                                                            </a>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            )}
                                         </div>
                                     }
                                 >
@@ -2521,21 +1509,6 @@ export function InnerSettings({
                             <FormItem name='selectInputElementsText' label={t('Word selection in input')}>
                                 <SelectInputElementsCheckbox onBlur={onBlur} />
                             </FormItem>
-                            <FormItem
-                                name='useCompactLookup'
-                                label={t('Compact inline lookup mode')}
-                                caption={t(
-                                    'When enabled, text selection translation shows a compact popup with only the translated result'
-                                )}
-                            >
-                                <UseCompactLookupCheckbox onBlur={onBlur} />
-                            </FormItem>
-                            <PerActionModelConfig settings={values} hidden={activeTab !== 'general'} />
-                        </div>
-                        <div style={{ display: activeTab === 'tts' ? 'block' : 'none' }}>
-                            <FormItem name='tts' noStyle>
-                                <TTSVoicesSettings onBlur={onBlur} />
-                            </FormItem>
                         </div>
                         <div style={{ display: activeTab === 'shortcuts' ? 'block' : 'none' }}>
                             <FormItem name='hotkey' label={t('Hotkey')}>
@@ -2556,78 +1529,6 @@ export function InnerSettings({
                     }}
                 />
             )}
-            <Modal
-                isOpen={showBuyMeACoffee}
-                onClose={() => setShowBuyMeACoffee(false)}
-                closeable
-                size='auto'
-                autoFocus
-                animate
-            >
-                <ModalHeader
-                    style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                    }}
-                >
-                    {'❤️  ' + t('Buy me a coffee')}
-                </ModalHeader>
-                <ModalBody>
-                    <div
-                        style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            gap: 10,
-                        }}
-                    >
-                        <div>{t('If you find this tool helpful, you can buy me a cup of coffee.')}</div>
-                        <div>
-                            <img width='330' src={wechat} />
-                        </div>
-                        <div>
-                            <img width='330' src={alipay} />
-                        </div>
-                    </div>
-                </ModalBody>
-            </Modal>
-            <Modal
-                isOpen={!!disclaimerPromotion}
-                onClose={() => setDisclaimerPromotion(undefined)}
-                closeable
-                size='auto'
-                autoFocus
-                animate
-            >
-                <ModalHeader>{t('Disclaimer')}</ModalHeader>
-                <ModalBody className={styles.disclaimer}>
-                    {disclaimerPromotion ? renderI18nPromotionContent(disclaimerPromotion.disclaimer) : ''}
-                </ModalBody>
-                <ModalFooter>
-                    <ModalButton
-                        size='compact'
-                        kind='tertiary'
-                        onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
-                            e.preventDefault()
-                            e.stopPropagation()
-                            setDisclaimerPromotion(undefined)
-                        }}
-                    >
-                        {t('Disagree')}
-                    </ModalButton>
-                    <ModalButton
-                        size='compact'
-                        onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
-                            e.stopPropagation()
-                            e.preventDefault()
-                            window.open(disclaimerAgreeLink)
-                        }}
-                    >
-                        {t('Agree and continue')}
-                    </ModalButton>
-                </ModalFooter>
-            </Modal>
         </div>
     )
 }

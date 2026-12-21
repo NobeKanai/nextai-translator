@@ -1,6 +1,5 @@
 import { webcrypto } from 'node:crypto'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { defaultActionSettings, type ActionSettingsSnapshot } from './webdav-action-settings'
 import {
     encryptSettings,
     SettingsChanges,
@@ -76,16 +75,8 @@ function createServer(formatETag = (revision: number) => `"${revision}"`) {
 function device(server: ReturnType<typeof createServer>, initial: SettingsSnapshot = {}) {
     const local = { ...initial }
     let baseline: SyncBaseline | undefined
-    const writeLocal = vi.fn(async ({ actionChanges, ...changes }: SettingsChanges) => {
+    const writeLocal = vi.fn(async (changes: SettingsChanges) => {
         Object.assign(local, changes)
-        if (actionChanges) {
-            const existing = local.actionSettings as ActionSettingsSnapshot
-            local.actionSettings = {
-                actions: actionChanges.actions,
-                defaultAction:
-                    actionChanges.defaultAction === undefined ? existing.defaultAction : actionChanges.defaultAction,
-            }
-        }
     })
     return {
         local,
@@ -102,10 +93,6 @@ function device(server: ReturnType<typeof createServer>, initial: SettingsSnapsh
             return baseline
         },
     }
-}
-
-function withActions(...actions: typeof defaultActionSettings.actions): SettingsSnapshot {
-    return { actionSettings: { ...defaultActionSettings, actions: [...defaultActionSettings.actions, ...actions] } }
 }
 
 async function getConflict(sync: Promise<unknown>): Promise<SyncConflict> {
@@ -135,27 +122,21 @@ async function decryptUploaded(server: ReturnType<typeof createServer>) {
 }
 
 describe('WebDAV settings sync', () => {
-    it('encrypts the complete snapshot and restores false, zero, empty and nested values on another device', async () => {
+    it('encrypts the complete snapshot and restores false, zero, and empty values on another device', async () => {
         const server = createServer()
         const settings = {
             apiKeys: 'test-api-key-汉字',
             autoTranslate: false,
             uiFontSize: 0,
             geminiAPIURL: '',
-            actionSettings: {
-                actions: [
-                    ...defaultActionSettings.actions,
-                    { syncId: 'custom:device:1', name: 'Custom', provider: 'OpenAI', apiModel: 'model' },
-                ],
-                defaultAction: 'custom:device:1',
-            },
+            defaultTranslateMode: 'polishing',
         }
         const baseline = await device(server, settings).sync()
-        expect(JSON.stringify(baseline)).not.toMatch(/test-api-key|"Custom"|sync passphrase/)
+        expect(JSON.stringify(baseline)).not.toMatch(/test-api-key|sync passphrase/)
         expect(baseline?.fingerprints.apiKeys).toMatch(/^[\w+/]{43}=$/)
-        expect(server.body).not.toMatch(/test-api-key|dav-password|sync passphrase|apiKeys|actionSettings/)
+        expect(server.body).not.toMatch(/test-api-key|dav-password|sync passphrase|apiKeys/)
         expectBasicAuth(new Headers(server.fetch.mock.calls[0][1].headers))
-        const second = device(server, withActions())
+        const second = device(server)
         await second.sync()
         expect(second.local).toEqual(settings)
         expect(server.fetch.mock.calls.filter(([, request]) => request.method === 'PUT')).toHaveLength(1)
@@ -184,7 +165,7 @@ describe('WebDAV settings sync', () => {
         await second.sync()
         first.local.fontSize = 16
         second.local.fontSize = 18
-        second.local.autoCollect = false
+        second.local.autoTranslate = false
         await first.sync()
         const savedFile = server.body
         const conflict = await getConflict(second.sync())
@@ -192,9 +173,9 @@ describe('WebDAV settings sync', () => {
         expect(server.body).toBe(savedFile)
         expect(second.local.fontSize).toBe(18)
         await second.sync({ resolution: { preference: 'remote', snapshot: conflict.snapshot } })
-        expect(second.local).toEqual({ fontSize: 16, autoCollect: false })
+        expect(second.local).toEqual({ fontSize: 16, autoTranslate: false })
         await first.sync()
-        expect(first.local.autoCollect).toBe(false)
+        expect(first.local.autoTranslate).toBe(false)
     })
 
     it('preserves newer values, skips invalid local and remote keys, and still synchronizes the rest', async () => {
@@ -202,10 +183,6 @@ describe('WebDAV settings sync', () => {
         const future = {
             provider: 'FutureProvider',
             futureField: { keep: true },
-            actionSettings: {
-                actions: [{ syncId: 'mode:new-action', name: 'Future action' }],
-                defaultAction: 'mode:new-action',
-            },
             fontSize: 22,
         }
         await server.replace(future)
@@ -218,75 +195,6 @@ describe('WebDAV settings sync', () => {
         // The older clients never replace the unknown provider while writing their other settings.
         const updated = await decryptUploaded(server)
         expect(updated).toEqual({ ...future, apiKeys: 'valid' })
-    })
-
-    it('merges supported actions while preserving a future provider, modes and metadata', async () => {
-        const server = createServer()
-        const futureProvider = { syncId: 'custom:future', name: 'Future provider', provider: 'FutureProvider' }
-        const futureBuiltin = { syncId: 'mode:future', mode: 'future', name: 'Future mode' }
-        const futureMetadata = { syncId: 'custom:metadata', name: 'Future metadata', config: { nested: true } }
-        const localVersion = {
-            syncId: futureProvider.syncId,
-            name: 'Locally supported version',
-            provider: 'OpenAI' as const,
-        }
-        const newLocal = { syncId: 'custom:new-local', name: 'New local action' }
-        const newRemote = { syncId: 'custom:new-remote', name: 'New remote action' }
-        const [translate] = defaultActionSettings.actions
-        await server.replace({
-            actionSettings: {
-                actions: [translate, futureProvider, newRemote, futureBuiltin, futureMetadata],
-                defaultAction: futureProvider.syncId,
-                metadataVersion: 2,
-            },
-        })
-        const client = device(server, withActions(localVersion, newLocal))
-        await client.sync()
-        const remote = (await decryptUploaded(server)).actionSettings
-        expect(remote.defaultAction).toBe(futureProvider.syncId)
-        expect(remote.metadataVersion).toBe(2)
-        expect(remote.actions).toEqual(
-            expect.arrayContaining([
-                futureProvider,
-                futureBuiltin,
-                futureMetadata,
-                newLocal,
-                newRemote,
-                ...defaultActionSettings.actions,
-            ])
-        )
-        expect(remote.actions.filter(({ syncId }: { syncId: string }) => syncId === futureProvider.syncId)).toEqual([
-            futureProvider,
-        ])
-
-        const applied = client.local.actionSettings as ActionSettingsSnapshot
-        expect(applied.defaultAction).toBe(defaultActionSettings.defaultAction)
-        expect(applied.actions).toEqual(expect.arrayContaining([localVersion, newLocal, newRemote]))
-        expect(applied.actions).not.toEqual(expect.arrayContaining([futureBuiltin]))
-        expect(applied.actions).not.toEqual(expect.arrayContaining([futureProvider]))
-        expect(applied.actions).not.toEqual(expect.arrayContaining([futureMetadata]))
-        const writes = server.fetch.mock.calls.filter(([, options]) => options.method === 'PUT').length
-        await client.sync()
-        expect(server.fetch.mock.calls.filter(([, options]) => options.method === 'PUT')).toHaveLength(writes)
-    })
-
-    it('does not upload an unsupported local record or delete it while applying another action', async () => {
-        const server = createServer()
-        const invalid = { syncId: 'custom:opaque-local', name: 'Opaque local record', provider: 'FutureProvider' }
-        const other = { syncId: 'custom:remote', name: 'Remote action' }
-        await server.replace(withActions(other))
-        const client = device(server, {
-            actionSettings: { ...defaultActionSettings, actions: [...defaultActionSettings.actions, invalid] },
-        })
-        await client.sync()
-        expect(client.writeLocal).toHaveBeenCalledWith({
-            actionChanges: expect.objectContaining({
-                actions: [...defaultActionSettings.actions, other],
-                expected: [...defaultActionSettings.actions, invalid],
-                deletedIds: [],
-            }),
-        })
-        expect((await decryptUploaded(server)).actionSettings).toEqual(withActions(other).actionSettings)
     })
 
     it('keeps device settings local and removes them from files uploaded by the earlier implementation', async () => {
@@ -328,23 +236,6 @@ describe('WebDAV settings sync', () => {
         expect(first.writeLocal).not.toHaveBeenCalled()
     })
 
-    it('combines independent actions on the first sync and propagates confirmed deletions', async () => {
-        const server = createServer()
-        const actionA = { syncId: 'custom:a', name: 'Action A' }
-        const actionB = { syncId: 'custom:b', name: 'Action B' }
-        const first = device(server, withActions(actionA))
-        const second = device(server, withActions(actionB))
-        await first.sync()
-        await second.sync()
-        expect(second.local).toEqual(withActions(actionA, actionB))
-        await first.sync()
-        first.local.actionSettings = withActions(actionB).actionSettings
-        second.local.actionSettings = withActions(actionA, { ...actionB, name: 'Action B edited' }).actionSettings
-        await first.sync()
-        await second.sync()
-        expect(second.local).toEqual(withActions({ ...actionB, name: 'Action B edited' }))
-    })
-
     it('requests confirmation when two existing values differ on the first sync', async () => {
         const server = createServer()
         await server.replace({ fontSize: 19, apiKeys: 'remote-key' })
@@ -356,26 +247,25 @@ describe('WebDAV settings sync', () => {
         expect(first.local).toEqual({ fontSize: 16, autoTranslate: true, apiKeys: 'remote-key' })
     })
 
-    it('lists conflicting actions and does not replay a decision against changed settings', async () => {
+    it('does not replay a conflict decision against changed settings', async () => {
         const server = createServer()
-        const action = { syncId: 'custom:shared', name: 'Original' }
-        const first = device(server, withActions(action))
-        const second = device(server, withActions())
+        const first = device(server, { fontSize: 15, uiFontSize: 14 })
+        const second = device(server)
         await first.sync()
         await second.sync()
-        first.local.actionSettings = withActions({ ...action, name: 'Remote edit' }).actionSettings
-        second.local.actionSettings = withActions({ ...action, name: 'Local edit' }).actionSettings
+        first.local.fontSize = 18
+        second.local.fontSize = 20
         await first.sync()
         const conflict = await getConflict(second.sync())
-        expect(conflict.items).toEqual([{ key: 'action:custom:shared', action: 'Local edit' }])
-        first.local.fontSize = 30
+        expect(conflict.items).toEqual([{ key: 'fontSize' }])
+        first.local.uiFontSize = 16
         await first.sync()
         await expect(
             second.sync({ resolution: { preference: 'remote', snapshot: conflict.snapshot } })
         ).rejects.toMatchObject({ code: 'conflict-changed' })
         const updated = await getConflict(second.sync())
         await second.sync({ resolution: { preference: 'local', snapshot: updated.snapshot } })
-        expect(second.local).toEqual({ ...withActions({ ...action, name: 'Local edit' }), fontSize: 30 })
+        expect(second.local).toEqual({ fontSize: 20, uiFontSize: 16 })
     })
 
     const nutstore = { ...connection, url: 'https://dav.jianguoyun.com/dav/' }

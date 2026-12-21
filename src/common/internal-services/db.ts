@@ -1,37 +1,7 @@
 import Dexie, { Table } from 'dexie'
 import { TranslateMode } from '../translate'
 import { LangCode } from '../lang'
-import { Provider } from '../engines'
 import type { WebDAVSyncState } from '../webdav-schedule'
-
-export interface VocabularyItem {
-    word: string
-    reviewCount: number
-    description: string
-    updatedAt: string
-    createdAt: string
-    [prop: string]: string | number
-}
-
-export type ActionOutputRenderingFormat = 'text' | 'markdown' | 'latex'
-
-export interface Action {
-    id?: number
-    syncId?: string
-    idx: number
-    mode?: TranslateMode
-    name: string
-    icon?: string
-    rolePrompt?: string
-    commandPrompt?: string
-    outputRenderingFormat?: ActionOutputRenderingFormat
-    provider?: Provider
-    apiModel?: string
-    thinking?: boolean
-    thinkingLevel?: 'low' | 'medium' | 'high'
-    updatedAt: string
-    createdAt: string
-}
 
 export interface HistoryItem {
     id?: number
@@ -46,14 +16,11 @@ export interface HistoryItem {
     engineModel?: string
     favorite: boolean
     wordMode?: boolean
-    tokenCount?: number
     createdAt: number
     updatedAt: number
 }
 
 export class LocalDB extends Dexie {
-    vocabulary!: Table<VocabularyItem>
-    action!: Table<Action>
     history!: Table<HistoryItem>
     webdav!: Table<WebDAVSyncState, string>
 
@@ -70,6 +37,10 @@ export class LocalDB extends Dexie {
                 '++id, createdAt, updatedAt, text, translatedText, sourceLang, targetLang, actionId, actionMode, favorite',
         })
         this.version(6).stores({ webdav: '' })
+        this.version(7).stores({
+            vocabulary: null,
+            action: null,
+        })
     }
 }
 

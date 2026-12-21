@@ -1,19 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-vi.mock('./CodeBlock', () => ({ CodeBlock: () => null }))
-vi.mock('react-i18next', () => ({
-    useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
-}))
 vi.mock('../hooks/useTheme', async () => {
     const { LightTheme } = await import('baseui-sd/themes')
     return { useTheme: () => ({ theme: LightTheme, themeType: 'light' }) }
 })
-vi.mock('../hooks/useSettings', () => ({
-    useSettings: () => ({ settings: { tts: {} }, isSettingsLoading: false }),
-}))
 import { Markdown } from './Markdown'
-import { PhoneticText } from './PhoneticText'
 
 describe('GFM table rendering', () => {
     it('renders pipe tables as HTML tables instead of plain paragraph text', () => {
@@ -42,19 +34,8 @@ describe('GFM table styling', () => {
 
 describe('plain selectable text output', () => {
     it('does not wrap English words in clickable link spans in markdown output', () => {
-        const html = renderToStaticMarkup(
-            <Markdown speechLang='en' speechText='hello world'>
-                {'hello world, this is a test paragraph'}
-            </Markdown>
-        )
+        const html = renderToStaticMarkup(<Markdown>{'hello world, this is a test paragraph'}</Markdown>)
         expect(html).not.toContain('role="link"')
         expect(html).toContain('hello world, this is a test paragraph')
-    })
-
-    it('does not wrap English words in clickable link spans in PhoneticText output', () => {
-        const html = renderToStaticMarkup(<PhoneticText text='hello · /həˈloʊ/ world' lang='en' />)
-        expect(html).not.toContain('role="link"')
-        expect(html).toContain('hello')
-        expect(html).toContain('world')
     })
 })

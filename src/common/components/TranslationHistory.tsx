@@ -7,7 +7,7 @@ import { Checkbox } from 'baseui-sd/checkbox'
 import { createUseStyles } from 'react-jss'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../hooks/useTheme'
-import { HistoryItem, Action } from '../internal-services/db'
+import { HistoryItem } from '../internal-services/db'
 import { historyService } from '../services/history'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Tooltip } from './Tooltip'
@@ -16,11 +16,12 @@ import { RxTrash, RxCopy } from 'react-icons/rx'
 import { MdReplay } from 'react-icons/md'
 import color from 'color'
 import toast from 'react-hot-toast/headless'
+import { builtinActionModes } from '../constants'
+import { TranslateMode } from '../translate'
 
 interface TranslationHistoryProps {
     isOpen: boolean
-    actions: Action[]
-    activeActionId?: number
+    activeMode?: TranslateMode
     onClose: () => void
     onRestore: (item: HistoryItem) => void
 }
@@ -95,57 +96,28 @@ const useStyles = createUseStyles({
         textAlign: 'center',
         padding: '32px 0',
     },
-    windowRoot: {
-        display: 'flex',
-        flexDirection: 'column',
-        minHeight: '100vh',
-        boxSizing: 'border-box',
-        gap: '16px',
-    },
-    windowHeader: {
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'start',
-        padding: '40px 32px 20px 32px',
-        gap: '14px',
-    },
-    windowTitleGroup: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '4px',
-    },
-    windowBody: {
-        flex: 1,
-        display: 'flex',
-        flexDirection: 'column',
-        padding: '0 32px 32px 32px',
-        boxSizing: 'border-box',
-        gap: '16px',
-        minHeight: 0,
-    },
 })
 
-const ALL_ACTIONS_OPTION_ID = '__all__'
+const ALL_MODES_OPTION_ID = '__all__'
 
-function useActionOptions(actions: Action[], t: (key: string) => string): Option[] {
+function useModeOptions(t: (key: string) => string): Option[] {
     return useMemo(() => {
         const base: Option = {
-            id: ALL_ACTIONS_OPTION_ID,
+            id: ALL_MODES_OPTION_ID,
             label: t('All Actions'),
         }
         return [
             base,
-            ...actions.map((action) => ({
-                id: action.id ?? action.mode ?? '',
-                label: action.mode ? t(action.name) : action.name,
-                data: action,
+            ...builtinActionModes.map((action) => ({
+                id: action.mode,
+                label: t(action.name),
             })),
         ]
-    }, [actions, t])
+    }, [t])
 }
 
 export function TranslationHistory(props: TranslationHistoryProps) {
-    const { isOpen, onClose, actions, activeActionId, onRestore } = props
+    const { isOpen, onClose, activeMode, onRestore } = props
     const isActive = isOpen
     const { t } = useTranslation()
     const { theme, themeType } = useTheme()
@@ -153,13 +125,12 @@ export function TranslationHistory(props: TranslationHistoryProps) {
     const searchInputRef = useRef<HTMLInputElement>(null)
     const [search, setSearch] = useState('')
     const [favoritesOnly, setFavoritesOnly] = useState(false)
-    const actionsOptions = useActionOptions(actions, t)
-    const [selectedActionId, setSelectedActionId] = useState<string | number>(ALL_ACTIONS_OPTION_ID)
-    const selectedActionOption = useMemo(() => {
-        return actionsOptions.find((option) => option.id === selectedActionId) ?? actionsOptions[0]
-    }, [actionsOptions, selectedActionId])
-    const selectedActionData = selectedActionOption?.data as Action | undefined
-    const selectValue: Value = selectedActionOption ? [selectedActionOption] : []
+    const modeOptions = useModeOptions(t)
+    const [selectedMode, setSelectedMode] = useState<string>(ALL_MODES_OPTION_ID)
+    const selectedModeOption = useMemo(() => {
+        return modeOptions.find((option) => option.id === selectedMode) ?? modeOptions[0]
+    }, [modeOptions, selectedMode])
+    const selectValue: Value = selectedModeOption ? [selectedModeOption] : []
 
     useEffect(() => {
         if (!isActive) {
@@ -179,7 +150,7 @@ export function TranslationHistory(props: TranslationHistoryProps) {
         }
         setSearch('')
         setFavoritesOnly(false)
-        setSelectedActionId(ALL_ACTIONS_OPTION_ID)
+        setSelectedMode(ALL_MODES_OPTION_ID)
     }, [isOpen])
 
     const historyItems = useLiveQuery(
@@ -191,16 +162,10 @@ export function TranslationHistory(props: TranslationHistoryProps) {
                 search,
                 favoritesOnly,
                 limit: 200,
-                actionId:
-                    selectedActionId === ALL_ACTIONS_OPTION_ID
-                        ? undefined
-                        : typeof selectedActionData?.id === 'number'
-                        ? selectedActionData.id
-                        : undefined,
-                actionMode: selectedActionId === ALL_ACTIONS_OPTION_ID ? undefined : selectedActionData?.mode,
+                actionMode: selectedMode === ALL_MODES_OPTION_ID ? undefined : (selectedMode as TranslateMode),
             })
         },
-        [isActive, search, favoritesOnly, selectedActionId, selectedActionData?.id, selectedActionData?.mode],
+        [isActive, search, favoritesOnly, selectedMode],
         []
     )
 
@@ -269,11 +234,11 @@ export function TranslationHistory(props: TranslationHistoryProps) {
             <Select
                 size='compact'
                 clearable={false}
-                options={actionsOptions}
+                options={modeOptions}
                 value={selectValue}
                 onChange={({ value }) => {
-                    const nextId = (value[0]?.id ?? ALL_ACTIONS_OPTION_ID) as string | number
-                    setSelectedActionId((current) => (current === nextId ? current : nextId))
+                    const nextId = String(value[0]?.id ?? ALL_MODES_OPTION_ID)
+                    setSelectedMode((current) => (current === nextId ? current : nextId))
                 }}
             />
             <Checkbox checked={favoritesOnly} onChange={(event) => setFavoritesOnly(event.currentTarget.checked)}>
@@ -288,10 +253,8 @@ export function TranslationHistory(props: TranslationHistoryProps) {
             <div className={styles.historyList}>
                 {isActive && historyItems && historyItems.length > 0 ? (
                     historyItems.map((item) => {
-                        const matchedAction =
-                            actions.find((action) => action.id === item.actionId) ??
-                            actions.find((action) => action.mode && action.mode === item.actionMode)
-                        const isActiveAction = activeActionId !== undefined && matchedAction?.id === activeActionId
+                        const matchedAction = builtinActionModes.find((action) => action.mode === item.actionMode)
+                        const isActiveAction = activeMode !== undefined && matchedAction?.mode === activeMode
                         const borderColor = isActiveAction ? theme.colors.accent : theme.colors.borderOpaque
                         const backgroundColor =
                             themeType === 'dark'
@@ -327,9 +290,7 @@ export function TranslationHistory(props: TranslationHistoryProps) {
                                 <div className={styles.historyMeta} style={{ color: theme.colors.contentSecondary }}>
                                     <div>
                                         {formatTimestamp(item.updatedAt)}
-                                        {matchedAction
-                                            ? ` · ${matchedAction.mode ? t(matchedAction.name) : matchedAction.name}`
-                                            : ''}
+                                        {matchedAction ? ` · ${t(matchedAction.name)}` : ''}
                                     </div>
                                     <div className={styles.historyActions}>
                                         <Tooltip

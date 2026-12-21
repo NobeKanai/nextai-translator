@@ -64,11 +64,7 @@ export function isSyncBaseline(value: unknown): value is SyncBaseline {
         typeof value.salt === 'string' &&
         /^[A-Za-z0-9+/]{22}==$/.test(value.salt) &&
         isRecord(value.fingerprints) &&
-        Object.values(value.fingerprints).every(
-            (hash) => typeof hash === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(hash)
-        ) &&
-        (value.actionOrder === undefined ||
-            (Array.isArray(value.actionOrder) && value.actionOrder.every((id) => typeof id === 'string')))
+        Object.values(value.fingerprints).every((hash) => typeof hash === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(hash))
     )
 }
 
@@ -319,7 +315,7 @@ export async function synchronizeSettings({
     if (resolution && !isEqual(resolution.snapshot, snapshot)) {
         throw new SyncError('conflict-changed')
     }
-    const { merged, changes, conflicts, fingerprints, actionOrder } = await mergeSettings({
+    const { merged, changes, conflicts, fingerprints } = await mergeSettings({
         local,
         remote: remote ?? {},
         fingerprint,
@@ -396,5 +392,5 @@ export async function synchronizeSettings({
         }
         await writeLocal(changes)
     }
-    return { salt, fingerprints, actionOrder }
+    return { salt, fingerprints }
 }

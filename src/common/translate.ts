@@ -1,13 +1,12 @@
 /* eslint-disable camelcase */
 import { v4 as uuidv4 } from 'uuid'
 import { getLangConfig, getLangName, LangCode } from '../common/lang'
-import { Action } from './internal-services/db'
 import { codeBlock, oneLine, oneLineTrim } from 'common-tags'
 import { getEngine } from './engines'
 import { getSettings } from './utils'
 import { throwIfAborted } from './abort'
 
-export type TranslateMode = 'translate' | 'polishing' | 'summarize' | 'analyze' | 'explain-code' | 'big-bang'
+export type TranslateMode = 'translate' | 'polishing' | 'summarize'
 export type APIModel =
     | 'gpt-3.5-turbo-1106'
     | 'gpt-3.5-turbo'
@@ -23,26 +22,18 @@ export type APIModel =
     | 'gpt-4-32k-0613'
     | string
 
-interface BaseTranslateQuery {
+export interface TranslateQuery {
     text: string
     writing?: boolean
     detectFrom: LangCode
     detectTo: LangCode
-    mode?: Exclude<TranslateMode, 'big-bang'>
-    action: Action
+    mode: TranslateMode
     onMessage: (message: { content: string; role: string; isWordMode: boolean; isFullText?: boolean }) => Promise<void>
     onError: (error: string) => void
     onFinish: (reason: string) => void
     onStatusCode?: (statusCode: number) => void
     signal: AbortSignal
 }
-
-type TranslateQueryBigBang = Omit<BaseTranslateQuery, 'mode' | 'action' | 'detectFrom' | 'detectTo'> & {
-    mode: 'big-bang'
-    articlePrompt: string
-}
-
-export type TranslateQuery = BaseTranslateQuery | TranslateQueryBigBang
 
 export interface TranslateResult {
     text?: string
@@ -103,20 +94,10 @@ export class QuoteProcessor {
             return ''
         }
         let result = textDelta
-        // process quote start
         let quoteStartBuffer = this.prevQuoteStartBuffer
-        // console.debug('\n\n')
-        // console.debug('---- process quote start -----')
-        // console.debug('textDelta', textDelta)
-        // console.debug('this.quoteStartbuffer', this.quoteStartBuffer)
-        // console.debug('start loop:')
         let startIdx = 0
         for (let i = 0; i < textDelta.length; i++) {
             const char = textDelta[i]
-            // console.debug(`---- i: ${i} startIdx: ${startIdx} ----`)
-            // console.debug('char', char)
-            // console.debug('quoteStartBuffer', quoteStartBuffer)
-            // console.debug('result', result)
             if (char === this.quoteStart[quoteStartBuffer.length]) {
                 if (this.prevQuoteStartBuffer.length > 0) {
                     if (i === startIdx) {
@@ -144,26 +125,12 @@ export class QuoteProcessor {
                 }
             }
         }
-        // console.debug('end loop!')
         this.prevQuoteStartBuffer = quoteStartBuffer
-        // console.debug('result', result)
-        // console.debug('this.quoteStartBuffer', this.quoteStartBuffer)
-        // console.debug('---- end of process quote start -----')
         textDelta = result
-        // process quote end
         let quoteEndBuffer = this.prevQuoteEndBuffer
-        // console.debug('\n\n')
-        // console.debug('---- start process quote end -----')
-        // console.debug('textDelta', textDelta)
-        // console.debug('this.quoteEndBuffer', this.quoteEndBuffer)
-        // console.debug('start loop:')
         let endIdx = 0
         for (let i = 0; i < textDelta.length; i++) {
             const char = textDelta[i]
-            // console.debug(`---- i: ${i}, endIdx: ${endIdx} ----`)
-            // console.debug('char', char)
-            // console.debug('quoteEndBuffer', quoteEndBuffer)
-            // console.debug('result', result)
             if (char === this.quoteEnd[quoteEndBuffer.length]) {
                 if (this.prevQuoteEndBuffer.length > 0) {
                     if (i === endIdx) {
@@ -191,11 +158,7 @@ export class QuoteProcessor {
                 }
             }
         }
-        // console.debug('end loop!')
         this.prevQuoteEndBuffer = quoteEndBuffer
-        // console.debug('totally result', result)
-        // console.debug('this.quoteEndBuffer', this.quoteEndBuffer)
-        // console.debug('---- end of process quote end -----')
         return result
     }
 }
@@ -209,59 +172,24 @@ export async function translate(query: TranslateQuery) {
     let contentPrompt = query.text
     let isWordMode = false
 
-    if (query.mode === 'big-bang') {
-        rolePrompt = oneLine`
-        You are a professional writer
-        and you will write ${query.articlePrompt}
-        based on the given words`
-        commandPrompt = oneLine`
-        Write ${query.articlePrompt} of no more than 160 words.
-        The article must contain the words in the following text.
-        The more words you use, the better`
-    } else {
-        const sourceLangCode = query.detectFrom
-        const targetLangCode = query.detectTo
-        const sourceLangName = getLangName(sourceLangCode)
-        const targetLangName = getLangName(targetLangCode)
-        console.debug('sourceLang', sourceLangName)
-        console.debug('targetLang', targetLangName)
-        const toChinese = chineseLangCodes.indexOf(targetLangCode) >= 0
-        const targetLangConfig = getLangConfig(targetLangCode)
-        const sourceLangConfig = getLangConfig(sourceLangCode)
-        console.debug('Source language is', sourceLangConfig)
-        rolePrompt = targetLangConfig.rolePrompt
+    const sourceLangCode = query.detectFrom
+    const targetLangCode = query.detectTo
+    const sourceLangName = getLangName(sourceLangCode)
+    const targetLangName = getLangName(targetLangCode)
+    console.debug('sourceLang', sourceLangName)
+    console.debug('targetLang', targetLangName)
+    const toChinese = chineseLangCodes.indexOf(targetLangCode) >= 0
+    const targetLangConfig = getLangConfig(targetLangCode)
+    const sourceLangConfig = getLangConfig(sourceLangCode)
+    console.debug('Source language is', sourceLangConfig)
+    rolePrompt = targetLangConfig.rolePrompt
 
-        switch (query.action.mode) {
-            case null:
-            case undefined:
-                if (
-                    (query.action.rolePrompt ?? '').includes('${text}') ||
-                    (query.action.commandPrompt ?? '').includes('${text}')
-                ) {
-                    contentPrompt = ''
-                } else {
-                    contentPrompt = query.text
-                }
-                rolePrompt = (query.action.rolePrompt ?? '')
-                    .replace('${sourceLang}', sourceLangName)
-                    .replace('${targetLang}', targetLangName)
-                    .replace('${text}', () => query.text)
-                commandPrompt = (query.action.commandPrompt ?? '')
-                    .replace('${sourceLang}', sourceLangName)
-                    .replace('${targetLang}', targetLangName)
-                    .replace('${text}', () => query.text)
-                if (query.action.outputRenderingFormat) {
-                    commandPrompt =
-                        `(Requirements: The output format must be ${query.action.outputRenderingFormat}) ` +
-                        commandPrompt
-                }
-                break
-            case 'translate':
-                commandPrompt = targetLangConfig.genCommandPrompt(sourceLangConfig)
-                contentPrompt = query.text
-                if (!query.writing && query.text.length < 5 && toChinese) {
-                    // 当用户的默认语言为中文时，查询中文词组（不超过5个字），展示多种翻译结果，并阐述适用语境。
-                    rolePrompt = codeBlock`
+    switch (query.mode) {
+        case 'translate':
+            commandPrompt = targetLangConfig.genCommandPrompt(sourceLangConfig)
+            contentPrompt = query.text
+            if (!query.writing && query.text.length < 5 && toChinese) {
+                rolePrompt = codeBlock`
                     ${oneLineTrim`
                     你是一个翻译引擎，
                     请将给到的文本翻译成${targetLangName}。
@@ -274,13 +202,12 @@ export async function translate(query: TranslateQuery) {
                         [<词性缩写>] <适用语境（用中文阐述）>
                         例句：<例句>(例句翻译)
                     `
-                    commandPrompt = ''
-                }
-                if (!query.writing && isAWord(sourceLangCode, query.text.trim())) {
-                    isWordMode = true
-                    if (toChinese) {
-                        // 单词模式，可以更详细的翻译结果，包括：音标、词性、含义、双语示例。
-                        rolePrompt = codeBlock`
+                commandPrompt = ''
+            }
+            if (!query.writing && isAWord(sourceLangCode, query.text.trim())) {
+                isWordMode = true
+                if (toChinese) {
+                    rolePrompt = codeBlock`
                         ${oneLineTrim`
                         你是一个翻译引擎，请翻译给出的文本，只需要翻译不需要解释。
                         当且仅当文本只有一个单词时，
@@ -300,11 +227,11 @@ export async function translate(query: TranslateQuery) {
                             词源：
                             <词源>
                         `
-                        commandPrompt = '好的，我明白了，请给我这个单词。'
-                        contentPrompt = `单词是：${query.text}`
-                    } else {
-                        const isSameLanguage = sourceLangCode === targetLangCode
-                        rolePrompt = codeBlock`${oneLine`
+                    commandPrompt = '好的，我明白了，请给我这个单词。'
+                    contentPrompt = `单词是：${query.text}`
+                } else {
+                    const isSameLanguage = sourceLangCode === targetLangCode
+                    rolePrompt = codeBlock`${oneLine`
                             You are a professional translation engine.
                             Please translate the text into ${targetLangName} without explanation.
                             When the text has only one word,
@@ -337,45 +264,23 @@ Examples:
 <index>. <sentence>(<sentence translation>)
 Etymology:
 <etymology>`
-                        commandPrompt = 'I understand. Please give me the word.'
-                        contentPrompt = `The word is: ${query.text}`
-                    }
+                    commandPrompt = 'I understand. Please give me the word.'
+                    contentPrompt = `The word is: ${query.text}`
                 }
-                break
-            case 'polishing':
-                rolePrompt = 'You are an expert translator, translate directly without explanation.'
-                commandPrompt = `Please edit the following sentences in ${sourceLangName} to improve clarity, conciseness, and coherence, making them match the expression of native speakers.`
-                contentPrompt = query.text
-                break
-            case 'summarize':
-                rolePrompt =
-                    "You are a professional text summarizer, you can only summarize the text, don't interpret it."
-                commandPrompt = oneLine`
+            }
+            break
+        case 'polishing':
+            rolePrompt = 'You are an expert translator, translate directly without explanation.'
+            commandPrompt = `Please edit the following sentences in ${sourceLangName} to improve clarity, conciseness, and coherence, making them match the expression of native speakers.`
+            contentPrompt = query.text
+            break
+        case 'summarize':
+            rolePrompt = "You are a professional text summarizer, you can only summarize the text, don't interpret it."
+            commandPrompt = oneLine`
                 Please summarize this text in the most concise language
                 and must use ${targetLangName} language!`
-                contentPrompt = query.text
-                break
-            case 'analyze':
-                rolePrompt = 'You are a professional translation engine and grammar analyzer.'
-                commandPrompt = oneLine`
-                Please translate this text to ${targetLangName}
-                and explain the grammar in the original text using ${targetLangName}.`
-                contentPrompt = query.text
-                break
-            case 'explain-code':
-                rolePrompt =
-                    'You are a code explanation engine that can only explain code but not interpret or translate it. Also, please report bugs and errors (if any).'
-                commandPrompt = oneLine`
-                explain the provided code,
-                regex or script in the most concise language
-                and must use ${targetLangName} language!
-                You may use Markdown.
-                If the content is not code,
-                return an error message.
-                If the code has obvious errors, point them out.`
-                contentPrompt = '```\n' + query.text + '\n```'
-                break
-        }
+            contentPrompt = query.text
+            break
     }
 
     if (contentPrompt) {
@@ -385,20 +290,12 @@ Etymology:
     const settings = await getSettings()
     throwIfAborted(query.signal)
 
-    // Use per-action provider/model if configured, otherwise fall back to global settings
-    const effectiveProvider = (query.mode !== 'big-bang' && query.action?.provider) || settings.provider
-    const effectiveModel = query.mode !== 'big-bang' ? query.action?.apiModel : undefined
+    const effectiveProvider = settings.provider
 
     // Resolve Claude thinking settings
     let thinkingBudget: number | undefined
-    if (effectiveProvider === 'Claude') {
-        const actionThinking = query.mode !== 'big-bang' ? query.action?.thinking : undefined
-        const actionThinkingLevel = query.mode !== 'big-bang' ? query.action?.thinkingLevel : undefined
-        const isThinking = actionThinking ?? settings.claudeThinking
-        const thinkingLevel = actionThinkingLevel ?? settings.claudeThinkingLevel ?? 'medium'
-        if (isThinking) {
-            thinkingBudget = getThinkingBudget(thinkingLevel)
-        }
+    if (effectiveProvider === 'Claude' && settings.claudeThinking) {
+        thinkingBudget = getThinkingBudget(settings.claudeThinkingLevel ?? 'medium')
     }
 
     const engine = getEngine(effectiveProvider)
@@ -406,7 +303,6 @@ Etymology:
         signal: query.signal,
         rolePrompt,
         commandPrompt,
-        modelOverride: effectiveModel,
         thinkingBudget,
         onMessage: async (message) => {
             await query.onMessage({ ...message, isWordMode })

@@ -1,18 +1,15 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { useTranslation, Trans } from 'react-i18next'
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast/headless'
 import { Client as Styletron } from 'styletron-engine-atomic'
 import { Provider as StyletronProvider } from 'styletron-react'
 import { BaseProvider } from 'baseui-sd'
 import { Textarea } from 'baseui-sd/textarea'
 import { createUseStyles } from 'react-jss'
-import { AiOutlineFileSync } from 'react-icons/ai'
-import { IoSettingsOutline, IoChevronBackOutline, IoChevronForwardOutline } from 'react-icons/io5'
+import { IoSettingsOutline } from 'react-icons/io5'
 import { TiArrowBack } from 'react-icons/ti'
-import { TbArrowsExchange, TbCsv } from 'react-icons/tb'
-import { MdOutlineGrade, MdGrade, MdHistory } from 'react-icons/md'
-import * as mdIcons from 'react-icons/md'
-import { StatefulTooltip } from 'baseui-sd/tooltip'
+import { TbArrowsExchange } from 'react-icons/tb'
+import { MdHistory, MdOutlineGTranslate, MdOutlineSummarize, MdPalette } from 'react-icons/md'
 import {
     detectLang,
     getLangConfig,
@@ -24,68 +21,32 @@ import {
 import { translate, TranslateMode } from '../translate'
 import { Select, Value, Option } from 'baseui-sd/select'
 import { RxCross2, RxReload, RxStop } from 'react-icons/rx'
-import { LuStar, LuStarOff } from 'react-icons/lu'
 import { clsx } from 'clsx'
 import { Button } from 'baseui-sd/button'
 import { ErrorBoundary } from 'react-error-boundary'
 import { ErrorFallback } from '../components/ErrorFallback'
-import { defaultAPIURL, exportToCsv, getAssetUrl, setSettings, isBrowserExtensionContentScript } from '../utils'
+import { isBrowserExtensionContentScript } from '../utils'
 import { InnerSettings } from './Settings'
 import { containerID, popupCardInnerContainerId, zIndex } from '../../browser-extension/content_script/consts'
-import Dropzone from 'react-dropzone'
-import { RecognizeResult, createWorker } from 'tesseract.js'
-import { BsTextareaT } from 'react-icons/bs'
-import { FcIdea } from 'react-icons/fc'
-import rocket from '../assets/images/rocket.gif'
-import partyPopper from '../assets/images/party-popper.gif'
-import IpLocationNotification from '../components/IpLocationNotification'
-import { HighlightInTextarea } from '../highlight-in-textarea'
 import { LRUCache } from 'lru-cache'
 import { ISettings, IThemedStyleProps } from '../types'
 import { useTheme } from '../hooks/useTheme'
 import { Tooltip } from './Tooltip'
 import { useSettings } from '../hooks/useSettings'
-import Vocabulary from './Vocabulary'
-import { useCollectedWordTotal } from '../hooks/useCollectedWordTotal'
-import { Modal, ModalBody, ModalHeader } from 'baseui-sd/modal'
-import { vocabularyService } from '../services/vocabulary'
-import { Action, VocabularyItem, HistoryItem } from '../internal-services/db'
+import { HistoryItem } from '../internal-services/db'
 import { CopyButton } from './CopyButton'
-import { useLiveQuery } from 'dexie-react-hooks'
-import { actionService } from '../services/action'
 import { historyService } from '../services/history'
-import { ActionManager } from './ActionManager'
 import { TranslationHistory } from './TranslationHistory'
-import { GrMoreVertical } from 'react-icons/gr'
-import { StatefulPopover } from 'baseui-sd/popover'
-import { StatefulMenu } from 'baseui-sd/menu'
 import { IconType } from 'react-icons'
-import { GiPlatform } from 'react-icons/gi'
 import { IoIosRocket } from 'react-icons/io'
-import 'katex/dist/katex.min.css'
-import Latex from 'react-latex-next'
-import { Markdown } from './Markdown'
-import useResizeObserver from 'use-resize-observer'
 import _ from 'underscore'
 import { GlobalSuspense } from './GlobalSuspense'
-import { useLazyEffect } from '../usehooks'
 import LogoWithText, { type LogoWithTextRef } from './LogoWithText'
 import Toaster from './Toaster'
-import { PhoneticText } from './PhoneticText'
-import { segmentSpeechText } from '../tts/speech-segments'
 import { useDeepCompareCallback } from 'use-deep-compare'
 import { useTranslatorStore, setStoreTranslatedText, setStoreIsTranslating } from '../store'
-import useSWR from 'swr'
-import {
-    IPromotionResponse,
-    checkShouldShowPromotionNotification,
-    fetchPromotions,
-    choicePromotionItem,
-    IPromotionItem,
-} from '../services/promotion'
-import { usePromotionShowed } from '../hooks/usePromotionShowed'
-import { SpeakerIcon } from './SpeakerIcon'
 import { Provider, engineIcons, getEngine, providerToEngine } from '../engines'
+import { builtinActionModes } from '../constants'
 import color from 'color'
 import { useAtom } from 'jotai'
 import { showSettingsAtom } from '../store/setting'
@@ -113,12 +74,10 @@ function genLangOptions(langs: [LangCode, string][]): Value {
 const sourceLangOptions = genLangOptions(sourceLanguages)
 const targetLangOptions = genLangOptions(targetLanguages)
 
-// The speaker icon handles its own clicks; pass on a click that lands on the
-// padding around it, so the whole button speaks and not only the icon.
-const clickSpeakerIcon = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget) {
-        ;(event.currentTarget.firstElementChild as HTMLElement | null)?.click()
-    }
+const modeIcons: Record<TranslateMode, IconType> = {
+    translate: MdOutlineGTranslate,
+    polishing: MdPalette,
+    summarize: MdOutlineSummarize,
 }
 
 const isProviderValue = (value: unknown): value is Provider => {
@@ -191,20 +150,6 @@ const useStyles = createUseStyles({
         gap: '5px',
         marginInlineStart: '10px',
     }),
-    'popupCardHeaderMoreActionsContainer': () => ({
-        display: 'flex',
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginInlineStart: 5,
-    }),
-    'popupCardHeaderMoreActionsBtn': (props: IThemedStyleProps) => ({
-        'cursor': 'pointer',
-        '& *': {
-            fill: props.theme.colors.contentPrimary,
-            color: props.theme.colors.contentPrimary,
-            stroke: props.theme.colors.contentPrimary,
-        },
-    }),
     'popupCardHeaderActionsContainer': (props: IThemedStyleProps) => ({
         'box-sizing': 'border-box',
         'display': 'flex',
@@ -235,13 +180,6 @@ const useStyles = createUseStyles({
         display: 'flex',
         flexDirection: 'column',
     }),
-    'loadingContainer': {
-        margin: '0 auto',
-        display: 'flex',
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: '10px',
-    },
     'popupCardEditorContainer': {
         display: 'flex',
         flexDirection: 'column',
@@ -255,11 +193,6 @@ const useStyles = createUseStyles({
         '-webkit-user-select': 'none',
         'user-select': 'none',
     }),
-    'tokenCount': {
-        color: '#999',
-        fontSize: '14px',
-        fontFamily: 'monospace',
-    },
     'actionStr': (props: IThemedStyleProps) => ({
         position: 'absolute',
         display: 'flex',
@@ -349,13 +282,6 @@ const useStyles = createUseStyles({
             color: props.theme.colors.contentPrimary,
         },
     }),
-    'actionButtonDisabled': (props: IThemedStyleProps) => ({
-        color: props.theme.colors.buttonDisabledText,
-        cursor: 'default',
-        display: 'flex',
-        paddingTop: '6px',
-        paddingBottom: '6px',
-    }),
     'enterHint': {
         color: '#999',
         fontSize: '14px',
@@ -376,46 +302,6 @@ const useStyles = createUseStyles({
             marginBottom: '-3px',
         },
     },
-    'dropZone': (props: IThemedStyleProps) => ({
-        'display': 'flex',
-        'flexDirection': 'column',
-        'alignItems': 'center',
-        'justifyContent': 'center',
-        'padding-left': '3px',
-        'padding-right': '3px',
-        'borderRadius': '0.75rem',
-        'cursor': 'pointer',
-        '-ms-user-select': 'none',
-        '-webkit-user-select': 'none',
-        'user-select': 'none',
-        'border': `1px dashed ${props.theme.colors.borderTransparent}`,
-        'background': props.theme.colors.backgroundTertiary,
-        'color': props.theme.colors.contentSecondary,
-    }),
-    'fileDragArea': (props: IThemedStyleProps) => ({
-        padding: '10px',
-        display: 'flex',
-        justifyContent: 'center',
-        marginBottom: '10px',
-        fontSize: '11px',
-        border: `2px dashed ${props.theme.colors.borderTransparent}`,
-        background: props.theme.colors.backgroundTertiary,
-        color: props.theme.colors.contentSecondary,
-    }),
-    'OCRStatusBar': (props: IThemedStyleProps) => ({
-        color: props.theme.colors.contentSecondary,
-    }),
-    'vocabulary': {
-        position: 'fixed',
-        width: '100%',
-        height: '100%',
-        top: 0,
-        left: 0,
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center',
-        background: 'rgba(0,0,0,0.3)',
-    },
     'flexPlaceHolder': {
         marginInlineEnd: 'auto',
     },
@@ -427,39 +313,18 @@ interface IActionStrItem {
 }
 
 const actionStrItems: Record<TranslateMode, IActionStrItem> = {
-    'analyze': {
-        beforeStr: 'Analyzing...',
-        afterStr: 'Analyzed',
-    },
-    'polishing': {
+    polishing: {
         beforeStr: 'Polishing...',
         afterStr: 'Polished',
     },
-    'translate': {
+    translate: {
         beforeStr: 'Translating...',
         afterStr: 'Translated',
     },
-    'summarize': {
+    summarize: {
         beforeStr: 'Summarizing...',
         afterStr: 'Summarized',
     },
-    'explain-code': {
-        beforeStr: 'Explaining...',
-        afterStr: 'Explained',
-    },
-    'big-bang': {
-        beforeStr: 'Writing...',
-        afterStr: 'Written',
-    },
-}
-
-export interface TesseractResult extends RecognizeResult {
-    text: string
-}
-
-export interface MovementXY {
-    x: number
-    y: number
 }
 
 export interface IInnerTranslatorProps {
@@ -479,20 +344,6 @@ export interface IInnerTranslatorProps {
 
 export interface ITranslatorProps extends IInnerTranslatorProps {
     engine: Styletron
-}
-
-// One entry in the in-session back/forward navigation stack: everything
-// needed to restore a translation view without re-running the translation.
-interface INavigationEntry {
-    text: string
-    translatedText: string
-    isWordMode: boolean
-    sourceLang: LangCode
-    targetLang: LangCode
-    actionId?: number
-    actionMode?: string
-    provider?: Provider
-    engineModel?: string
 }
 
 export function Translator(props: ITranslatorProps) {
@@ -528,9 +379,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
 
     const { showLogo = true } = props
 
-    const [refreshActionsFlag, refreshActions] = useReducer((x: number) => x + 1, 0)
-
-    const [showActionManager, setShowActionManager] = useState(false)
     const [isHistoryOpen, setIsHistoryOpen] = useState(false)
 
     const [translationFlag, forceTranslate] = useReducer((x: number) => x + 1, 0)
@@ -540,10 +388,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     const lastHistoryKeyRef = useRef<string | null>(null)
 
     const editorRef = useRef<HTMLTextAreaElement>(null)
-    const isCompositing = useRef(false)
-    const [vocabularyType, setVocabularyType] = useState<'hide' | 'vocabulary' | 'article'>('hide')
-    const highlightRef = useRef<HighlightInTextarea | null>(null)
-    const [showWordbookButtons, setShowWordbookButtons] = useState(false)
     const { t, i18n } = useTranslation()
     const { settings } = useSettings()
 
@@ -571,28 +415,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         })
     }, [settings])
 
-    const [autoFocus, setAutoFocus] = useState(false)
-
-    useEffect(() => {
-        if (highlightRef.current) {
-            if (props.autoFocus) {
-                setAutoFocus(false)
-                setTimeout(() => {
-                    setAutoFocus(true)
-                }, 500)
-            }
-            return
-        }
-        const editor = editorRef.current
-        if (!editor) {
-            return undefined
-        }
-        highlightRef.current = new HighlightInTextarea(editor, { highlight: [] })
-        if (props.autoFocus) {
-            editor.focus()
-        }
-    }, [props.autoFocus])
-
     useEffect(() => {
         const editor = editorRef.current
         if (!editor) {
@@ -602,177 +424,29 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         editor.spellcheck = false
     }, [props.uuid, showSettings])
 
-    const [highlightWords, setHighlightWords] = useState<string[]>([])
-    const [speakingInputRange, setSpeakingInputRange] = useState<[number, number]>()
+    const [activeMode, setActiveMode] = useState<TranslateMode | undefined>(() =>
+        settings?.defaultTranslateMode && settings.defaultTranslateMode !== 'nop'
+            ? settings.defaultTranslateMode
+            : undefined
+    )
 
     useEffect(() => {
-        if (!highlightRef.current?.highlight) {
-            return
-        }
-        if (speakingInputRange) {
-            highlightRef.current.highlight.highlight = {
-                highlight: speakingInputRange,
-                className: 'yetone-hit-speaking',
-            }
-        } else {
-            highlightRef.current.highlight.highlight = [...highlightWords]
-        }
-        highlightRef.current.handleInput()
-    }, [highlightWords, speakingInputRange])
-
-    const [activateAction, setActivateAction] = useState<Action>()
-
-    const currentTranslateMode = useMemo(() => {
-        editorRef.current?.focus()
-        if (!activateAction) {
-            return undefined
-        }
-        return activateAction.mode
-    }, [activateAction])
-
-    useLiveQuery(async () => {
         if (settings?.defaultTranslateMode && settings.defaultTranslateMode !== 'nop') {
-            let action: Action | undefined
-            const actionID = parseInt(settings.defaultTranslateMode, 10)
-            if (isNaN(actionID)) {
-                action = await actionService.getByMode(settings.defaultTranslateMode)
-            } else {
-                action = await actionService.get(actionID)
-            }
-            setActivateAction(action)
+            setActiveMode(settings.defaultTranslateMode)
         }
     }, [settings.defaultTranslateMode])
 
+    useEffect(() => {
+        editorRef.current?.focus()
+    }, [activeMode])
+
     const headerRef = useRef<HTMLDivElement>(null)
-    const { width: headerWidth = 0 } = useResizeObserver<HTMLDivElement>({ ref: headerRef })
-
     const logoWithTextRef = useRef<LogoWithTextRef>(null)
-
-    const languagesSelectorRef = useRef<HTMLDivElement>(null)
-
-    const { width: languagesSelectorWidth = 0 } = useResizeObserver<HTMLDivElement>({ ref: languagesSelectorRef })
-
-    const headerActionButtonsRef = useRef<HTMLDivElement>(null)
-
-    const { width: headerActionButtonsWidth = 0 } = useResizeObserver<HTMLDivElement>({ ref: headerActionButtonsRef })
-
     const containerRef = useRef<HTMLDivElement>(null)
     const editorContainerRef = useRef<HTMLDivElement>(null)
     const translatedContainerRef = useRef<HTMLDivElement>(null)
-
     const translatedContentRef = useRef<HTMLDivElement>(null)
-
     const actionButtonsRef = useRef<HTMLDivElement>(null)
-
-    const hasActivateAction = activateAction !== undefined
-    const [displayedActionsMaxCount, setDisplayedActionsMaxCount] = useState(4)
-
-    useLayoutEffect(() => {
-        const handleResize = () => {
-            const headerElem = headerRef.current
-            // While the settings are open the header is hidden and measures 0 wide. Keep the
-            // current layout instead of collapsing it and rebuilding it on the way back (#2002).
-            if (!headerElem || headerWidth === 0 || headerElem.getClientRects().length === 0) {
-                return
-            }
-            const logoWithTextElem = logoWithTextRef.current
-            const activateActionElem = headerElem.querySelector('.__yetone-activate-action')
-            if (hasActivateAction && !activateActionElem) {
-                return
-            }
-            const paddingWidth = 32
-            const logoWidth = showLogo ? 131 : 0
-            const iconWidth = 32
-            const iconWithTextWidth = activateActionElem ? activateActionElem.clientWidth : 105
-            const iconGap = 5
-            let count = Math.floor(
-                (headerWidth -
-                    paddingWidth -
-                    logoWidth -
-                    languagesSelectorWidth -
-                    10 -
-                    iconWithTextWidth * (hasActivateAction ? 1 : 0)) /
-                    (iconGap + iconWidth)
-            )
-            count = hasActivateAction ? count + 1 : count
-            if (count <= 0) {
-                logoWithTextElem?.hideText()
-            } else {
-                logoWithTextElem?.showText()
-            }
-            setDisplayedActionsMaxCount(Math.min(Math.max(count, 1), 7))
-        }
-
-        const timer = setTimeout(() => handleResize(), 300)
-
-        return () => {
-            clearTimeout(timer)
-        }
-    }, [hasActivateAction, headerWidth, languagesSelectorWidth, headerActionButtonsWidth, showLogo])
-
-    const actions = useLiveQuery(() => actionService.list(), [refreshActionsFlag])
-
-    useEffect(() => {
-        if (!activateAction) {
-            return
-        }
-        if (!actions) {
-            return
-        }
-        setActivateAction(
-            actions.find((action) =>
-                action.id !== undefined ? action.id === activateAction.id : action.mode === activateAction.mode
-            )
-        )
-    }, [actions, activateAction])
-
-    const [displayedActions, setDisplayedActions] = useState<Action[]>([])
-    const [hiddenActions, setHiddenActions] = useState<Action[]>([])
-
-    useEffect(() => {
-        if (!actions) {
-            setDisplayedActions([])
-            setHiddenActions([])
-            return
-        }
-        let displayedActions = actions.slice(0, displayedActionsMaxCount)
-        let hiddenActions = actions.slice(displayedActionsMaxCount)
-        if (!displayedActions.find((action) => action.id === activateAction?.id)) {
-            const activatedAction = actions.find((a) => a.id === activateAction?.id)
-            if (activatedAction) {
-                const lastDisplayedAction = displayedActions[displayedActions.length - 1]
-                if (lastDisplayedAction) {
-                    displayedActions = displayedActions.slice(0, displayedActions.length - 1)
-                    hiddenActions = [lastDisplayedAction, ...hiddenActions]
-                }
-                displayedActions.push(activatedAction)
-                hiddenActions = hiddenActions.filter((a) => a.id !== activatedAction.id)
-            }
-        }
-        setDisplayedActions(displayedActions)
-        setHiddenActions(hiddenActions)
-    }, [actions, activateAction?.id, displayedActionsMaxCount])
-
-    useEffect(() => {
-        const editor = editorRef.current
-        if (!editor) {
-            return undefined
-        }
-        const onCompositionStart = () => {
-            isCompositing.current = true
-        }
-        const onCompositionEnd = () => {
-            isCompositing.current = false
-        }
-
-        editor.addEventListener('compositionstart', onCompositionStart)
-        editor.addEventListener('compositionend', onCompositionEnd)
-
-        return () => {
-            editor.removeEventListener('compositionstart', onCompositionStart)
-            editor.removeEventListener('compositionend', onCompositionEnd)
-        }
-    }, [])
 
     const { theme, themeType } = useTheme()
     // The stock dark theme fills a primary button near-white, which glares at night (#1984).
@@ -803,17 +477,9 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     })
     const [isLoading, setIsLoading] = useState(false)
     const [editableText, setEditableText] = useState('')
-    const [tokenCount, setTokenCount] = useState(0)
     const [translatedText, setTranslatedText] = useState('')
     const [translatedLines, setTranslatedLines] = useState<string[]>([])
-    const [speakingOutputRange, setSpeakingOutputRange] = useState<[number, number]>()
-    const [isWordMode, setIsWordMode] = useState(false)
     const isWordModeRef = useRef(false)
-    const [isCollectedWord, setIsCollectedWord] = useState(false)
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const [isAutoCollectOn, setIsAutoCollectOn] = useState(
-        settings.autoCollect === undefined ? false : settings.autoCollect
-    )
 
     useEffect(() => {
         setStoreTranslatedText(translatedText)
@@ -827,14 +493,14 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         sourceLang?: LangCode
         targetLang?: LangCode
         text: string
-        action?: Action
+        mode?: TranslateMode
         provider?: Provider
         engineModel?: string
     }>({
         sourceLang: undefined,
         targetLang: undefined,
         text: '',
-        action: undefined,
+        mode: undefined,
         provider: undefined,
         engineModel: undefined,
     })
@@ -864,15 +530,10 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     const targetLangRef = useRef<LangCode | undefined>(undefined)
 
     const getTranslateDeps = useCallback(
-        async function (text: string, action: Action): Promise<typeof translateDeps> {
+        async function (text: string, mode: TranslateMode): Promise<typeof translateDeps> {
             const newSourceLang = await detectLang(text)
             setSourceLang(newSourceLang)
-            // Compute the new deps directly from refs instead of resolving a
-            // promise inside setState updaters: updaters only run when React
-            // renders, and a throttled background page defers renders long
-            // enough that such a promise never settles - which silently
-            // swallowed submits.
-            const isTranslate = action.mode === 'translate'
+            const isTranslate = mode === 'translate'
             const currentTargetLang = targetLangRef.current
             const newTargetLang = (() => {
                 if (
@@ -910,64 +571,35 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         if (externalOriginalText === undefined) {
             return
         }
-        setActivateAction((action) => {
-            if (!action) {
+        setActiveMode((mode) => {
+            if (!mode) {
                 setTranslateDeps((v) => {
                     return {
                         ...v,
                         text: externalOriginalText,
                     }
                 })
-                return action
+                return mode
             }
             setEditableText(externalOriginalText)
-            getTranslateDeps(externalOriginalText, action).then((v) => {
-                setTranslateDeps(v)
+            getTranslateDeps(externalOriginalText, mode).then((v) => {
+                setTranslateDeps({
+                    ...v,
+                    mode,
+                })
             })
-            return action
+            return mode
         })
-        setHighlightWords([])
     }, [externalOriginalText, getTranslateDeps, props.uuid])
 
     useEffect(() => {
         setEditableText(translateDeps.text)
     }, [translateDeps.text])
 
-    useLazyEffect(
-        () => {
-            ;(async () => {
-                // use dynamic import to reduce bundle size
-                const { countTokens } = await import('../token')
-                setTokenCount(countTokens(editableText, settings?.apiModel))
-            })()
-        },
-        [editableText],
-        500
-    )
-
-    const checkWordCollection = useCallback(async () => {
-        try {
-            const item = await vocabularyService.getItem(editableText.trim())
-            if (item) {
-                await vocabularyService.putItem({
-                    ...item,
-                    reviewCount: item.reviewCount + 1,
-                })
-                setIsCollectedWord(true)
-            } else {
-                setIsCollectedWord(false)
-            }
-        } catch (e) {
-            console.error(e)
-        }
-    }, [editableText])
-
     useEffect(() => {
         setTranslatedLines(translatedText.split('\n'))
     }, [translatedText])
-    useEffect(() => {
-        isWordModeRef.current = isWordMode
-    }, [isWordMode])
+
     const [errorMessage, setErrorMessage] = useState('')
     const startLoading = useCallback(() => {
         setIsLoading(true)
@@ -983,17 +615,17 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     const stopAutomaticallyChangeTargetLang = useRef(false)
 
     useEffect(() => {
-        if (!activateAction) {
+        if (!activeMode) {
             return
         }
 
-        getTranslateDeps(editorRef.current?.value ?? '', activateAction).then((newTranslateDeps) => {
+        getTranslateDeps(editorRef.current?.value ?? '', activeMode).then((newTranslateDeps) => {
             setTranslateDeps({
                 ...newTranslateDeps,
-                action: activateAction,
+                mode: activeMode,
             })
         })
-    }, [activateAction, getTranslateDeps])
+    }, [activeMode, getTranslateDeps])
 
     const [actionStr, setActionStr] = useState('')
 
@@ -1007,13 +639,11 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     // rewrites the text in its own language, so there the panel follows the source direction.
     const translatedLanguageDirection = useMemo(() => {
         const resultLang =
-            translateDeps.action?.mode === 'polishing'
+            translateDeps.mode === 'polishing'
                 ? translateDeps.sourceLang ?? sourceLang
                 : translateDeps.targetLang ?? targetLang ?? sourceLang
         return getLangConfig(resultLang).direction
-    }, [sourceLang, targetLang, translateDeps.action?.mode, translateDeps.sourceLang, translateDeps.targetLang])
-
-    const { collectedWordTotal, setCollectedWordTotal } = useCollectedWordTotal()
+    }, [sourceLang, targetLang, translateDeps.mode, translateDeps.sourceLang, translateDeps.targetLang])
 
     useEffect(() => {
         const popupCardInnerContainer: HTMLDivElement | null | undefined = document
@@ -1046,7 +676,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         }
 
         const resizeHandle: ResizeObserverCallback = _.debounce(() => {
-            // Listen for element height changes
             const $translatedContent = translatedContentRef.current
             if ($translatedContent) {
                 const translatedContentMaxHeight = calculateTranslatedContentMaxHeight()
@@ -1061,61 +690,10 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         }
     }, [showSettings])
 
-    /**
-     * Add or remove word from collection.
-     * @param remove - Remove word from collection if true, otherwise add it to collection.
-     */
-    const onWordCollection = useCallback(
-        async (remove: boolean) => {
-            try {
-                if (remove) {
-                    const wordInfo = await vocabularyService.getItem(editableText.trim())
-                    await vocabularyService.deleteItem(wordInfo?.word ?? '')
-                    setCollectedWordTotal((t: number) => t - 1)
-                    setIsCollectedWord(false)
-                } else {
-                    await vocabularyService.putItem({
-                        word: editableText,
-                        reviewCount: 1,
-                        description: translatedText.slice(editableText.length + 1), // separate string after first '\n'
-                        updatedAt: new Date().valueOf().toString(),
-                        createdAt: new Date().valueOf().toString(),
-                    })
-                    setCollectedWordTotal((t: number) => t + 1)
-                    setIsCollectedWord(true)
-                }
-            } catch (e) {
-                console.error(e)
-            }
-        },
-        [editableText, setCollectedWordTotal, translatedText]
-    )
-
-    useEffect(() => {
-        setSettings({ autoCollect: isAutoCollectOn })
-    }, [isAutoCollectOn])
-
-    const autoCollect = useCallback(async () => {
-        await checkWordCollection()
-        if (isWordMode && isAutoCollectOn) {
-            onWordCollection(false)
-            console.info(`Auto collecting word: ${editableText}`)
-        }
-    }, [isWordMode, isAutoCollectOn, editableText, onWordCollection, checkWordCollection])
-
-    const autoCollectRef = useRef(autoCollect)
-    useEffect(() => {
-        autoCollectRef.current = autoCollect
-    }, [autoCollect])
-
     const translateText = useDeepCompareCallback(
         async (signal: AbortSignal) => {
             if (skipNextTranslateRef.current) {
                 skipNextTranslateRef.current = false
-                // The effect cleanup aborts the previous run, and the aborted
-                // run returns before its finally clears the loading state - it
-                // relies on this run taking the state over. A bail out here
-                // must therefore clear it, or the spinner never stops.
                 stopLoading()
                 return
             }
@@ -1124,19 +702,13 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                 translationIDRef.current = 0
             }
             const translationID = translationIDRef.current
-            const { text, sourceLang, targetLang, action } = translateDeps
-            if (!text || !sourceLang || !targetLang || !action) {
+            const { text, sourceLang, targetLang, mode } = translateDeps
+            if (!text || !sourceLang || !targetLang || !mode) {
                 stopLoading()
                 return
             }
-            setShowWordbookButtons(false)
-            const actionMode = action.mode
-            const actionStrItem = actionMode
-                ? actionStrItems[actionMode]
-                : {
-                      beforeStr: 'Processing...',
-                      afterStr: 'Processed',
-                  }
+            const actionStrItem = actionStrItems[mode]
+            const modeMeta = builtinActionModes.find((item) => item.mode === mode)
             const persistHistory = async (resultText: string) => {
                 if (!resultText || !resultText.trim()) {
                     return
@@ -1145,13 +717,11 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                     !translateDeps.text ||
                     !translateDeps.sourceLang ||
                     !translateDeps.targetLang ||
-                    !translateDeps.action
+                    !translateDeps.mode
                 ) {
                     return
                 }
-                const dedupeKey = `${translateDeps.text}__${resultText}__${translateDeps.sourceLang}__${
-                    translateDeps.targetLang
-                }__${translateDeps.action.id ?? translateDeps.action.mode ?? ''}`
+                const dedupeKey = `${translateDeps.text}__${resultText}__${translateDeps.sourceLang}__${translateDeps.targetLang}__${translateDeps.mode}`
                 if (lastHistoryKeyRef.current === dedupeKey) {
                     return
                 }
@@ -1159,7 +729,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                     if (historyEntryIdRef.current !== null) {
                         await historyService.update(historyEntryIdRef.current, {
                             translatedText: resultText,
-                            tokenCount,
                         })
                     } else {
                         const history = await historyService.create({
@@ -1167,13 +736,11 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                             translatedText: resultText,
                             sourceLang: translateDeps.sourceLang,
                             targetLang: translateDeps.targetLang,
-                            actionId: translateDeps.action.id,
-                            actionName: translateDeps.action.name,
-                            actionMode: translateDeps.action.mode,
+                            actionName: modeMeta?.name,
+                            actionMode: translateDeps.mode,
                             provider: translateDeps.provider ?? settings.provider,
                             engineModel: translateDeps.engineModel ?? settings.apiModel,
                             wordMode: isWordModeRef.current,
-                            tokenCount,
                         })
                         historyEntryIdRef.current = history.id ?? null
                     }
@@ -1185,11 +752,11 @@ function InnerTranslator(props: IInnerTranslatorProps) {
             const beforeTranslate = () => {
                 historyEntryIdRef.current = null
                 lastHistoryKeyRef.current = null
-                let actionStr = actionStrItem.beforeStr
-                if (actionMode === 'translate' && sourceLang === targetLang) {
-                    actionStr = 'Polishing...'
+                let nextActionStr = actionStrItem.beforeStr
+                if (mode === 'translate' && sourceLang === targetLang) {
+                    nextActionStr = 'Polishing...'
                 }
-                setActionStr(actionStr)
+                setActionStr(nextActionStr)
                 resetStreamBuffer()
                 setTranslatedText('')
                 setErrorMessage('')
@@ -1214,20 +781,17 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                         })
                     }
                 } else {
-                    let actionStr = actionStrItem.afterStr
-                    if (actionMode === 'translate' && sourceLang === targetLang) {
-                        actionStr = 'Polished'
+                    let nextActionStr = actionStrItem.afterStr
+                    if (mode === 'translate' && sourceLang === targetLang) {
+                        nextActionStr = 'Polished'
                     }
-                    setActionStr(actionStr)
-                    autoCollectRef.current()
+                    setActionStr(nextActionStr)
                 }
             }
             beforeTranslate()
-            const cachedKey = `translate:${translateDeps.provider ?? ''}:${translateDeps.engineModel ?? ''}:${
-                action.id
-            }:${action.rolePrompt}:${action.commandPrompt}:${
-                action.outputRenderingFormat
-            }:${sourceLang}:${targetLang}:${text}:${translationFlag}`
+            const cachedKey = `translate:${translateDeps.provider ?? ''}:${
+                translateDeps.engineModel ?? ''
+            }:${mode}:${sourceLang}:${targetLang}:${text}:${translationFlag}`
             const cachedValue = cache.get(cachedKey)
             if (cachedValue) {
                 const cachedText = cachedValue as string
@@ -1238,9 +802,8 @@ function InnerTranslator(props: IInnerTranslatorProps) {
             }
             let isStopped = false
             try {
-                // console.debug('translate', sourceLang, targetLang, text)
                 await translate({
-                    action,
+                    mode,
                     signal,
                     text,
                     detectFrom: sourceLang,
@@ -1249,7 +812,7 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                         if (signal.aborted || !message.content) {
                             return
                         }
-                        setIsWordMode(message.isWordMode)
+                        isWordModeRef.current = message.isWordMode
                         if (message.isFullText) {
                             resetStreamBuffer()
                             setTranslatedText(message.content)
@@ -1268,10 +831,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                             streamBufferRef.current = ''
                             setTranslatedText((translatedText) => translatedText + chunk)
                         }
-                        // The first token is shown as soon as it arrives; only
-                        // the following ones are coalesced. Waiting 120ms to
-                        // "reduce renders" on the first token was pure added
-                        // time-to-first-character.
                         if (!hasPaintedFirstTokenRef.current) {
                             hasPaintedFirstTokenRef.current = true
                             flush()
@@ -1303,7 +862,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                 })
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
             } catch (error: any) {
-                // An aborted request is not an error.
                 if (signal.aborted || error?.name === 'AbortError') {
                     isStopped = true
                     return
@@ -1332,11 +890,9 @@ function InnerTranslator(props: IInnerTranslatorProps) {
 
     const handleHistoryRestore = useCallback(
         (item: HistoryItem) => {
-            const matchedAction =
-                actions?.find((action) => action.id === item.actionId) ??
-                actions?.find((action) => action.mode && action.mode === item.actionMode)
-            if (matchedAction) {
-                setActivateAction(matchedAction)
+            const matchedMode = builtinActionModes.find((action) => action.mode === item.actionMode)?.mode
+            if (matchedMode) {
+                setActiveMode(matchedMode)
             }
             historyEntryIdRef.current = item.id ?? null
             lastHistoryKeyRef.current = null
@@ -1346,221 +902,23 @@ function InnerTranslator(props: IInnerTranslatorProps) {
             setTranslatedText(item.translatedText)
             setActionStr('')
             setErrorMessage('')
-            setShowWordbookButtons(false)
-            setHighlightWords([])
             const prev = translateDepsRef.current
-            const nextAction = matchedAction ?? prev.action
+            const nextMode = matchedMode ?? prev.mode
             const providerFromHistory = isProviderValue(item.provider) ? item.provider : undefined
             const next = {
                 ...prev,
                 text: item.text,
                 sourceLang: item.sourceLang,
                 targetLang: item.targetLang,
-                action: nextAction,
+                mode: nextMode,
                 provider: providerFromHistory ?? prev.provider ?? settings.provider,
                 engineModel: item.engineModel ?? prev.engineModel,
             }
-            // Only arm the skip flag when the deps actually changed: if they
-            // are deep-equal, the translate effect never re-runs, the flag is
-            // never consumed, and it would silently swallow the user's next
-            // submit instead.
             skipNextTranslateRef.current = JSON.stringify(prev) !== JSON.stringify(next)
             setTranslateDeps(next)
         },
-        [actions, settings.provider, setActivateAction]
+        [settings.provider]
     )
-
-    // ---- Browser-like back/forward navigation ----
-    // Drilling into a word's details from the hover card replaces the whole
-    // view, so it needs an undo. Every translation view is an entry in a
-    // bounded in-memory stack; back/forward restores the cached result
-    // instead of paying for a re-translation. Persistence across sessions is
-    // the History window's job, not this stack's.
-    const navStackRef = useRef<INavigationEntry[]>([])
-    const navIndexRef = useRef(-1)
-    const [navCan, setNavCan] = useState({ back: false, forward: false })
-    const syncNavCan = useCallback(() => {
-        setNavCan({
-            back: navIndexRef.current > 0,
-            forward: navIndexRef.current < navStackRef.current.length - 1,
-        })
-    }, [])
-
-    const currentNavView = useCallback((): Omit<INavigationEntry, 'translatedText' | 'isWordMode'> | undefined => {
-        const deps = translateDepsRef.current
-        if (!deps.text || !deps.sourceLang || !deps.targetLang || !deps.action) {
-            return undefined
-        }
-        return {
-            text: deps.text,
-            sourceLang: deps.sourceLang,
-            targetLang: deps.targetLang,
-            actionId: deps.action.id,
-            actionMode: deps.action.mode,
-            provider: deps.provider,
-            engineModel: deps.engineModel,
-        }
-    }, [])
-
-    const isSameNavView = useCallback(
-        (
-            entry: INavigationEntry | undefined,
-            view: Omit<INavigationEntry, 'translatedText' | 'isWordMode'>
-        ): entry is INavigationEntry =>
-            !!entry &&
-            entry.text === view.text &&
-            entry.sourceLang === view.sourceLang &&
-            entry.targetLang === view.targetLang &&
-            entry.actionId === view.actionId &&
-            entry.actionMode === view.actionMode,
-        []
-    )
-
-    // A translation starting on a view that is not the current stack entry is
-    // a navigation (word drill-down, new submit, language change, ...):
-    // truncate the forward branch and push it, like a browser address-bar
-    // navigation. Re-translating the current view updates it in place.
-    useEffect(() => {
-        if (!isLoading) {
-            return
-        }
-        const view = currentNavView()
-        if (!view) {
-            return
-        }
-        const stack = navStackRef.current
-        if (isSameNavView(stack[navIndexRef.current], view)) {
-            return
-        }
-        stack.splice(navIndexRef.current + 1)
-        stack.push({ ...view, translatedText: '', isWordMode: false })
-        if (stack.length > 50) {
-            stack.shift()
-        }
-        navIndexRef.current = stack.length - 1
-        syncNavCan()
-    }, [isLoading, currentNavView, isSameNavView, syncNavCan])
-
-    // Once the current view's translation settles, cache the result on its
-    // stack entry so coming back to it later is instant and free.
-    useEffect(() => {
-        if (isLoading || errorMessage || !translatedText) {
-            return
-        }
-        const view = currentNavView()
-        if (!view) {
-            return
-        }
-        const entry = navStackRef.current[navIndexRef.current]
-        if (!isSameNavView(entry, view)) {
-            return
-        }
-        entry.translatedText = translatedText
-        entry.isWordMode = isWordModeRef.current
-    }, [isLoading, translatedText, errorMessage, currentNavView, isSameNavView])
-
-    const applyNavEntry = useCallback(
-        (entry: INavigationEntry) => {
-            // Navigating away from a still-streaming view: drop the stream.
-            translateControllerRef.current?.abort()
-            stopLoading()
-            const matchedAction =
-                actions?.find((action) => action.id === entry.actionId) ??
-                actions?.find((action) => action.mode && action.mode === entry.actionMode)
-            if (matchedAction) {
-                setActivateAction(matchedAction)
-            }
-            historyEntryIdRef.current = null
-            lastHistoryKeyRef.current = null
-            setSourceLang(entry.sourceLang)
-            setTargetLang(entry.targetLang)
-            setEditableText(entry.text)
-            setTranslatedText(entry.translatedText)
-            setIsWordMode(entry.isWordMode)
-            setActionStr('')
-            setErrorMessage('')
-            setShowWordbookButtons(false)
-            setHighlightWords([])
-            const prev = translateDepsRef.current
-            const next = {
-                ...prev,
-                text: entry.text,
-                sourceLang: entry.sourceLang,
-                targetLang: entry.targetLang,
-                action: matchedAction ?? prev.action,
-                provider: entry.provider ?? prev.provider,
-                engineModel: entry.engineModel ?? prev.engineModel,
-            }
-            const depsChanged = JSON.stringify(prev) !== JSON.stringify(next)
-            // An entry with a cached result restores silently (same skip
-            // mechanism as handleHistoryRestore, with the same only-arm-when-
-            // consumed guard); an entry whose translation never finished
-            // (the user navigated away mid-stream) reloads like a browser
-            // reloads an unfinished page.
-            skipNextTranslateRef.current = depsChanged && entry.translatedText !== ''
-            setTranslateDeps(next)
-            if (!depsChanged && entry.translatedText === '') {
-                forceTranslate()
-            }
-        },
-        [actions, setActivateAction, stopLoading, forceTranslate]
-    )
-
-    const goBack = useCallback(() => {
-        if (navIndexRef.current <= 0) {
-            return
-        }
-        navIndexRef.current -= 1
-        applyNavEntry(navStackRef.current[navIndexRef.current])
-        syncNavCan()
-    }, [applyNavEntry, syncNavCan])
-
-    const goForward = useCallback(() => {
-        if (navIndexRef.current >= navStackRef.current.length - 1) {
-            return
-        }
-        navIndexRef.current += 1
-        applyNavEntry(navStackRef.current[navIndexRef.current])
-        syncNavCan()
-    }, [applyNavEntry, syncNavCan])
-
-    const goBackRef = useRef(goBack)
-    const goForwardRef = useRef(goForward)
-    useEffect(() => {
-        goBackRef.current = goBack
-        goForwardRef.current = goForward
-    }, [goBack, goForward])
-
-    // Cmd/Ctrl+[ and ], plus the mouse side buttons, like a browser.
-    useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) {
-                return
-            }
-            if (event.key === '[') {
-                event.preventDefault()
-                goBackRef.current()
-            } else if (event.key === ']') {
-                event.preventDefault()
-                goForwardRef.current()
-            }
-        }
-        const onMouseUp = (event: MouseEvent) => {
-            if (event.button === 3) {
-                event.preventDefault()
-                goBackRef.current()
-            } else if (event.button === 4) {
-                event.preventDefault()
-                goForwardRef.current()
-            }
-        }
-        document.addEventListener('keydown', onKeyDown)
-        document.addEventListener('mouseup', onMouseUp)
-        return () => {
-            document.removeEventListener('keydown', onKeyDown)
-            document.removeEventListener('mouseup', onMouseUp)
-        }
-    }, [])
 
     useEffect(() => {
         if (!props.defaultShowSettings) {
@@ -1582,77 +940,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
             return
         }
     }, [props.defaultShowSettings, setShowSettings, settings])
-
-    const [isOCRProcessing, setIsOCRProcessing] = useState(false)
-    const [showOCRProcessing, setShowOCRProcessing] = useState(false)
-
-    useEffect(() => {
-        if (isOCRProcessing) {
-            setShowOCRProcessing(true)
-            return
-        }
-        const timer = setTimeout(() => {
-            setShowOCRProcessing(false)
-        }, 1500)
-        return () => {
-            clearTimeout(timer)
-        }
-    }, [isOCRProcessing])
-
-    const onDrop = async (acceptedFiles: File[]) => {
-        if (acceptedFiles.length !== 1) {
-            alert('Only one file can be uploaded at a time.')
-            return
-        }
-
-        const file = acceptedFiles[0]
-        if (!file.type.startsWith('image/')) {
-            alert('invalid file type')
-            return
-        }
-
-        const fileSize = file.size / (1024 * 1024)
-        if (fileSize > 1) {
-            alert('File size must be less than 1MB')
-            return
-        }
-
-        setTranslateDeps((v) => {
-            return {
-                ...v,
-                text: '',
-            }
-        })
-        setIsOCRProcessing(true)
-
-        // Create the worker only after validation and always terminate it:
-        // leaked Tesseract workers keep pumping messages and pile up
-        // listeners, dragging the whole UI.
-        const worker = await createWorker()
-        try {
-            await worker.loadLanguage('eng+chi_sim+chi_tra+jpn+rus+kor')
-            await worker.initialize('eng+chi_sim+chi_tra+jpn+rus+kor')
-
-            const { data } = await worker.recognize(file)
-
-            if (activateAction) {
-                const newTranslateDeps = await getTranslateDeps(data.text, activateAction)
-                setTranslateDeps(newTranslateDeps)
-            }
-        } finally {
-            setIsOCRProcessing(false)
-            await worker.terminate()
-        }
-    }
-
-    const onCsvExport = async () => {
-        try {
-            const words = await vocabularyService.listItems()
-            await exportToCsv<VocabularyItem>(`nextai-translator-collection-${new Date().valueOf()}`, words)
-        } catch (e) {
-            console.error(e)
-        }
-    }
 
     const clearTranslation = () => {
         setTranslatedText('')
@@ -1681,11 +968,8 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     useEffect(() => {
         const isOnBottom = () => {
             const scrollTop = document.documentElement.scrollTop
-
             const windowHeight = window.innerHeight
-
             const documentHeight = document.documentElement.scrollHeight
-
             return scrollTop + windowHeight >= documentHeight
         }
 
@@ -1710,59 +994,25 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     }, [showSettings])
 
     const showSubmitButton = () => {
-        if (activateAction?.id === undefined) {
-            return false
-        }
-
-        if (translateDeps.action?.id === undefined) {
-            return false
-        }
-
         if (!editableText) {
             return false
         }
-
-        if (editableText !== translateDeps.text) {
-            return true
-        }
-
-        return false
+        return editableText !== translateDeps.text
     }
 
     const handleSubmit = useCallback(
         (e: React.SyntheticEvent<HTMLButtonElement> | React.KeyboardEvent<HTMLTextAreaElement>) => {
             e.preventDefault()
             e.stopPropagation()
-            // An explicit submit must never be swallowed: a leftover skip
-            // flag from a history restore whose deps never re-ran the
-            // translate effect would silently eat this submit.
             skipNextTranslateRef.current = false
-            let action = activateAction
-            if (!action) {
-                // The built-in translate action can be renamed or deleted, and
-                // on a cold start the action list may not have loaded yet.
-                action = actions?.find((a) => a.mode === 'translate') ?? actions?.[0]
-                if (action) {
-                    setActivateAction(action)
-                }
+            const submittedMode: TranslateMode = activeMode ?? 'translate'
+            if (!activeMode) {
+                setActiveMode(submittedMode)
             }
             const text = editorRef.current?.value ?? editableText
-            if (!action) {
-                // Bailing out here used to be completely silent.
-                toast(t('No available action'), { duration: 5000, icon: '❌' })
-                return
-            }
-            const submittedAction = action
-            getTranslateDeps(text, submittedAction)
+            getTranslateDeps(text, submittedMode)
                 .then((v) => {
-                    // getTranslateDeps carries the previous action over, which
-                    // is empty on the very first submit; without this the
-                    // translate effect bails on its missing-deps guard.
-                    const deps = { ...v, action: submittedAction }
-                    // translateText compares deps deeply, so resubmitting
-                    // unchanged content would not retrigger it; bump the
-                    // translation flag (same mechanism as the Retry button)
-                    // so an explicit submit always runs.
+                    const deps = { ...v, mode: submittedMode }
                     const unchanged = JSON.stringify(translateDepsRef.current) === JSON.stringify(deps)
                     setTranslateDeps(deps)
                     if (unchanged) {
@@ -1770,62 +1020,12 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                     }
                 })
                 .catch((error) => {
-                    // A rejected language detection used to kill the submit
-                    // silently; surface it instead.
                     console.error('submit failed:', error)
                     toast(String(error), { duration: 5000, icon: '❌' })
                 })
         },
-        [actions, activateAction, editableText, getTranslateDeps, t]
+        [activeMode, editableText, getTranslateDeps]
     )
-
-    const { data: promotions, mutate: refetchPromotions } = useSWR<IPromotionResponse>(
-        ['promotions', showSettings],
-        fetchPromotions
-    )
-
-    useEffect(() => {
-        const timer = setInterval(
-            () => {
-                refetchPromotions()
-            },
-            1000 * 60 * 10
-        )
-        return () => {
-            clearInterval(timer)
-        }
-    }, [refetchPromotions])
-
-    const [openaiAPIKeyPromotion, setOpenaiAPIKeyPromotion] = useState<IPromotionItem>()
-    const [settingsHeaderPromotion, setSettingsHeaderPromotion] = useState<IPromotionItem>()
-
-    useEffect(() => {
-        choicePromotionItem(promotions?.openai_api_key).then(setOpenaiAPIKeyPromotion)
-        choicePromotionItem(promotions?.settings_header).then(setSettingsHeaderPromotion)
-        const timer = setInterval(() => {
-            choicePromotionItem(promotions?.openai_api_key).then(setOpenaiAPIKeyPromotion)
-            choicePromotionItem(promotions?.settings_header).then(setSettingsHeaderPromotion)
-        }, 1000 * 60)
-        return () => {
-            clearInterval(timer)
-        }
-    }, [promotions?.openai_api_key, promotions?.settings_header])
-
-    const { promotionShowed: openaiAPIKeyPromotionShowed } = usePromotionShowed(openaiAPIKeyPromotion)
-    const { promotionShowed: settingsHeaderPromotionShowed } = usePromotionShowed(settingsHeaderPromotion)
-
-    const [shouldShowPromotionNotification, setShouldShowPromotionNotification] = useState(false)
-
-    useEffect(() => {
-        checkShouldShowPromotionNotification().then(setShouldShowPromotionNotification)
-        const ms = 1000 * 60 * 5
-        const timer = setInterval(() => {
-            checkShouldShowPromotionNotification().then(setShouldShowPromotionNotification)
-        }, ms)
-        return () => {
-            clearInterval(timer)
-        }
-    }, [showSettings])
 
     const getFooterBackgroundColor = useCallback(() => {
         return color(theme.colors.backgroundPrimary).alpha(0.5).string()
@@ -1838,7 +1038,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
             })}
             ref={containerRef}
             style={{
-                minHeight: vocabularyType !== 'hide' ? '600px' : undefined,
                 background: theme.colors.backgroundPrimary,
                 paddingBottom: showSettings ? '0px' : '42px',
                 fontSize: settings.uiFontSize,
@@ -1850,8 +1049,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                     onSave={(oldSettings) => {
                         props.onSettingsSave?.(oldSettings)
                     }}
-                    headerPromotionID={settingsHeaderPromotion?.id}
-                    openaiAPIKeyPromotionID={openaiAPIKeyPromotion?.id}
                 />
             )}
             <div
@@ -1873,10 +1070,9 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                         ) : (
                             <div style={{ flexShrink: 0, marginInlineEnd: 'auto' }} />
                         )}
-                        <div className={styles.popupCardHeaderActionsContainer} ref={languagesSelectorRef}>
+                        <div className={styles.popupCardHeaderActionsContainer}>
                             <div className={styles.from}>
                                 <Select
-                                    disabled={currentTranslateMode === 'explain-code'}
                                     size='mini'
                                     clearable={false}
                                     options={sourceLangOptions}
@@ -1923,7 +1119,7 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                             </div>
                             <div className={styles.to}>
                                 <Select
-                                    disabled={currentTranslateMode === 'polishing'}
+                                    disabled={activeMode === 'polishing'}
                                     size='mini'
                                     clearable={false}
                                     options={targetLangOptions}
@@ -1950,22 +1146,15 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                 />
                             </div>
                         </div>
-                        <div className={styles.popupCardHeaderButtonGroup} ref={headerActionButtonsRef}>
-                            {displayedActions?.map((action) => {
+                        <div className={styles.popupCardHeaderButtonGroup}>
+                            {builtinActionModes.map((action) => {
+                                const Icon = modeIcons[action.mode]
+                                const isActive = action.mode === activeMode
                                 return (
-                                    <Tooltip
-                                        key={action.id}
-                                        content={action.mode ? t(action.name) : action.name}
-                                        placement='top'
-                                    >
+                                    <Tooltip key={action.mode} content={t(action.name)} placement='top'>
                                         <Button
                                             size='mini'
-                                            kind={action.id === activateAction?.id ? 'primary' : 'secondary'}
-                                            className={
-                                                action.id === activateAction?.id
-                                                    ? '__yetone-activate-action'
-                                                    : undefined
-                                            }
+                                            kind={isActive ? 'primary' : 'secondary'}
                                             overrides={{
                                                 Root: {
                                                     style: {
@@ -1974,24 +1163,19 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                                         flexDirection: 'row',
                                                         alignItems: 'center',
                                                         gap: '4px',
-                                                        ...(action.id === activateAction?.id
-                                                            ? quietPrimaryButtonStyle
-                                                            : undefined),
+                                                        ...(isActive ? quietPrimaryButtonStyle : undefined),
                                                     },
                                                 },
                                             }}
                                             onClick={() => {
-                                                setActivateAction(action)
+                                                setActiveMode(action.mode)
                                                 if (action.mode === 'polishing') {
                                                     setTargetLang(sourceLang)
                                                 }
                                             }}
                                         >
-                                            {action.icon &&
-                                                React.createElement(mdIcons[action.icon as keyof typeof mdIcons], {
-                                                    size: 15,
-                                                })}
-                                            {action.id === activateAction?.id && (
+                                            <Icon size={15} />
+                                            {isActive && (
                                                 <div
                                                     style={{
                                                         maxWidth: 100,
@@ -2000,7 +1184,7 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                                         textOverflow: 'ellipsis',
                                                     }}
                                                 >
-                                                    {action.mode ? t(action.name) : action.name}
+                                                    {t(action.name)}
                                                 </div>
                                             )}
                                         </Button>
@@ -2008,356 +1192,139 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                 )
                             })}
                         </div>
-                        {props.showSettingsIcon && (
-                            <div className={styles.popupCardHeaderMoreActionsContainer}>
-                                <StatefulPopover
-                                    autoFocus={false}
-                                    triggerType='hover'
-                                    showArrow
-                                    placement='bottom'
-                                    content={
-                                        <StatefulMenu
-                                            initialState={{
-                                                highlightedIndex: hiddenActions.findIndex(
-                                                    (action) => action.id === activateAction?.id
-                                                ),
-                                            }}
-                                            onItemSelect={async ({ item }) => {
-                                                const actionID = item.id
-                                                if (actionID === '__manager__') {
-                                                    setShowActionManager(true)
-                                                    return
-                                                }
-                                                setActivateAction(actions?.find((a) => a.id === (actionID as number)))
-                                            }}
-                                            items={[
-                                                ...hiddenActions.map((action) => {
-                                                    return {
-                                                        id: action.id,
-                                                        label: (
-                                                            <div
-                                                                style={{
-                                                                    display: 'flex',
-                                                                    flexDirection: 'row',
-                                                                    alignItems: 'center',
-                                                                    gap: 6,
-                                                                }}
-                                                            >
-                                                                {action.icon
-                                                                    ? React.createElement(
-                                                                          (mdIcons as Record<string, IconType>)[
-                                                                              action.icon
-                                                                          ],
-                                                                          { size: 15 }
-                                                                      )
-                                                                    : undefined}
-                                                                {action.mode ? t(action.name) : action.name}
-                                                            </div>
-                                                        ),
-                                                    }
-                                                }),
-                                                { divider: true },
-                                                {
-                                                    id: '__manager__',
-                                                    label: (
-                                                        <div
-                                                            style={{
-                                                                display: 'flex',
-                                                                flexDirection: 'row',
-                                                                alignItems: 'center',
-                                                                gap: 6,
-                                                                fontWeight: 500,
-                                                            }}
-                                                        >
-                                                            <GiPlatform />
-                                                            {t('Action Manager')}
-                                                        </div>
-                                                    ),
-                                                },
-                                            ]}
-                                        />
-                                    }
-                                >
-                                    <div className={styles.popupCardHeaderMoreActionsBtn}>
-                                        <GrMoreVertical />
-                                    </div>
-                                </StatefulPopover>
-                            </div>
-                        )}
                     </div>
                     <div className={styles.popupCardContentContainer}>
-                        {settings?.apiURL === defaultAPIURL && (
-                            <div>
-                                <IpLocationNotification showSettings={showSettings} />
-                            </div>
-                        )}
                         <div ref={editorContainerRef} className={styles.popupCardEditorContainer}>
+                            <div style={{ position: 'relative' }}>
+                                {!!editableText && (
+                                    <button
+                                        type='button'
+                                        className={styles.clearInputButton}
+                                        aria-label={t('Clear input')}
+                                        title={t('Clear input')}
+                                        onClick={clearInput}
+                                    >
+                                        <RxCross2 size={16} />
+                                    </button>
+                                )}
+                                <Textarea
+                                    inputRef={editorRef}
+                                    autoFocus={props.autoFocus}
+                                    overrides={{
+                                        Root: {
+                                            style: ({ $isFocused }) => {
+                                                const focusBorder =
+                                                    $isFocused && themeType === 'dark'
+                                                        ? 'rgba(255, 255, 255, 0.4)'
+                                                        : undefined
+                                                return {
+                                                    fontSize: `${settings.fontSize}px !important`,
+                                                    width: '100%',
+                                                    borderRadius: '0px',
+                                                    borderTopColor: focusBorder,
+                                                    borderRightColor: focusBorder,
+                                                    borderBottomColor: focusBorder,
+                                                    borderLeftColor: focusBorder,
+                                                }
+                                            },
+                                        },
+                                        Input: {
+                                            style: {
+                                                fontSize: `${settings.fontSize}px !important`,
+                                                lineHeight: 'max(20px, 1.3em) !important',
+                                                padding: '4px 36px 4px 8px',
+                                                color:
+                                                    themeType === 'dark'
+                                                        ? theme.colors.contentSecondary
+                                                        : theme.colors.contentPrimary,
+                                                fontFamily: 'inherit',
+                                                textalign: 'start',
+                                            },
+                                        },
+                                    }}
+                                    value={editableText}
+                                    size='mini'
+                                    resize='vertical'
+                                    rows={
+                                        props.editorRows
+                                            ? props.editorRows
+                                            : Math.min(Math.max(editableText.split('\n').length, 3), 12)
+                                    }
+                                    onChange={(e) => {
+                                        setEditableText(e.target.value)
+                                        if (!e.target.value) {
+                                            clearTranslation()
+                                        }
+                                    }}
+                                    onKeyDown={(e) => {
+                                        e.stopPropagation()
+                                        if (e.key !== 'Enter' || e.shiftKey) {
+                                            return
+                                        }
+                                        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
+                                            return
+                                        }
+                                        handleSubmit(e)
+                                    }}
+                                    onKeyUp={(e) => {
+                                        e.stopPropagation()
+                                    }}
+                                    onKeyPress={(e) => {
+                                        e.stopPropagation()
+                                        if (e.key === 'Enter' && !e.shiftKey) {
+                                            e.preventDefault()
+                                        }
+                                    }}
+                                />
+                            </div>
                             <div
                                 style={{
-                                    height: 0,
+                                    display: 'flex',
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    paddingTop: showSubmitButton() ? 8 : 0,
+                                    height: showSubmitButton() ? 28 : 0,
+                                    transition: 'all 0.3s linear',
                                     overflow: 'hidden',
                                 }}
                             >
-                                {editableText}
-                            </div>
-                            <Dropzone onDrop={onDrop} noClick={true}>
-                                {({ getRootProps, isDragActive }) => (
-                                    <div {...getRootProps()}>
-                                        {isDragActive ? (
-                                            <div className={styles.fileDragArea}> Drop file below </div>
-                                        ) : (
-                                            <div
-                                                className={styles.OCRStatusBar}
-                                                style={{
-                                                    display: 'flex',
-                                                    flexDirection: 'row',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    gap: 8,
-                                                    opacity: showOCRProcessing ? 1 : 0,
-                                                    marginBottom: showOCRProcessing ? 10 : 0,
-                                                    fontSize: '11px',
-                                                    height: showOCRProcessing ? 26 : 0,
-                                                    transition: 'all 0.3s linear',
-                                                    overflow: 'hidden',
-                                                }}
-                                            >
-                                                <div
-                                                    style={{
-                                                        fontSize: '12px',
-                                                    }}
-                                                >
-                                                    {isOCRProcessing ? 'OCR Processing...' : 'OCR Success'}
-                                                </div>
-                                                {showOCRProcessing && (
-                                                    <div>
-                                                        <img
-                                                            src={
-                                                                isOCRProcessing
-                                                                    ? getAssetUrl(rocket)
-                                                                    : getAssetUrl(partyPopper)
-                                                            }
-                                                            width='20'
-                                                        />{' '}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        )}
-                                        <div style={{ position: 'relative' }}>
-                                            {!!editableText && (
-                                                <button
-                                                    type='button'
-                                                    className={styles.clearInputButton}
-                                                    aria-label={t('Clear input')}
-                                                    title={t('Clear input')}
-                                                    onClick={clearInput}
-                                                >
-                                                    <RxCross2 size={16} />
-                                                </button>
-                                            )}
-                                            <Textarea
-                                                inputRef={editorRef}
-                                                autoFocus={autoFocus}
-                                                overrides={{
-                                                    Root: {
-                                                        style: ({ $isFocused }) => {
-                                                            // The stock dark theme focuses with a
-                                                            // near-white border; keep it visible
-                                                            // but quieter.
-                                                            const focusBorder =
-                                                                $isFocused && themeType === 'dark'
-                                                                    ? 'rgba(255, 255, 255, 0.4)'
-                                                                    : undefined
-                                                            return {
-                                                                fontSize: `${settings.fontSize}px !important`,
-                                                                width: '100%',
-                                                                borderRadius: '0px',
-                                                                borderTopColor: focusBorder,
-                                                                borderRightColor: focusBorder,
-                                                                borderBottomColor: focusBorder,
-                                                                borderLeftColor: focusBorder,
-                                                            }
-                                                        },
-                                                    },
-                                                    Input: {
-                                                        style: {
-                                                            fontSize: `${settings.fontSize}px !important`,
-                                                            // A fixed 20px line height made the lines of a large
-                                                            // font overlap (#1984). !important for the same reason
-                                                            // as fontSize: the highlight layer's `font: inherit`.
-                                                            lineHeight: 'max(20px, 1.3em) !important',
-                                                            padding: '4px 36px 4px 8px',
-                                                            color:
-                                                                themeType === 'dark'
-                                                                    ? theme.colors.contentSecondary
-                                                                    : theme.colors.contentPrimary,
-                                                            fontFamily:
-                                                                currentTranslateMode === 'explain-code'
-                                                                    ? 'monospace'
-                                                                    : 'inherit',
-                                                            textalign: 'start',
-                                                        },
-                                                    },
-                                                }}
-                                                value={editableText}
-                                                size='mini'
-                                                resize='vertical'
-                                                rows={
-                                                    props.editorRows
-                                                        ? props.editorRows
-                                                        : Math.min(Math.max(editableText.split('\n').length, 3), 12)
-                                                }
-                                                onChange={(e) => {
-                                                    setEditableText(e.target.value)
-                                                    // Emptying the input by hand clears the translation too,
-                                                    // the same as the clear button.
-                                                    if (!e.target.value) {
-                                                        clearTranslation()
-                                                    }
-                                                }}
-                                                onKeyDown={(e) => {
-                                                    e.stopPropagation()
-                                                    if (e.key !== 'Enter' || e.shiftKey) {
-                                                        return
-                                                    }
-                                                    // Chrome does not fire keypress
-                                                    // while an IME is composing, so
-                                                    // submitting from keypress made
-                                                    // the Enter that commits a
-                                                    // candidate disappear; submit
-                                                    // from keydown and skip the
-                                                    // composing Enter instead.
-                                                    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
-                                                        return
-                                                    }
-                                                    handleSubmit(e)
-                                                }}
-                                                onKeyUp={(e) => {
-                                                    e.stopPropagation()
-                                                }}
-                                                onKeyPress={(e) => {
-                                                    e.stopPropagation()
-                                                    if (e.key === 'Enter' && !e.shiftKey) {
-                                                        // Submitting already
-                                                        // happened on keydown; keep
-                                                        // the newline out.
-                                                        e.preventDefault()
-                                                    }
-                                                }}
-                                            />
-                                        </div>
-                                        <div
-                                            style={{
-                                                display: 'flex',
-                                                flexDirection: 'row',
-                                                alignItems: 'center',
-                                                paddingTop: showSubmitButton() ? 8 : 0,
-                                                height: showSubmitButton() ? 28 : 0,
-                                                transition: 'all 0.3s linear',
-                                                overflow: 'hidden',
-                                            }}
-                                        >
-                                            <div className={styles.tokenCount}> {tokenCount} </div>
-                                            <div className={styles.flexPlaceHolder} />
-                                            <div
-                                                style={{
-                                                    display: 'flex',
-                                                    flexDirection: 'row',
-                                                    alignItems: 'center',
-                                                    gap: 10,
-                                                }}
-                                            >
-                                                <div className={styles.enterHint}>
-                                                    {'Press <Enter> to submit, <Shift+Enter> for a new line.'}
-                                                </div>
-                                                <Button
-                                                    size='mini'
-                                                    onClick={handleSubmit}
-                                                    startEnhancer={<IoIosRocket size={13} />}
-                                                    overrides={{
-                                                        StartEnhancer: {
-                                                            style: {
-                                                                marginInlineEnd: '6px',
-                                                            },
-                                                        },
-                                                        BaseButton: {
-                                                            style: {
-                                                                fontWeight: 'normal',
-                                                                fontSize: '12px',
-                                                                padding: '4px 8px',
-                                                                ...quietPrimaryButtonStyle,
-                                                            },
-                                                        },
-                                                    }}
-                                                >
-                                                    {t('Submit')}
-                                                </Button>
-                                            </div>
-                                        </div>
+                                <div className={styles.flexPlaceHolder} />
+                                <div
+                                    style={{
+                                        display: 'flex',
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        gap: 10,
+                                    }}
+                                >
+                                    <div className={styles.enterHint}>
+                                        {'Press <Enter> to submit, <Shift+Enter> for a new line.'}
                                     </div>
-                                )}
-                            </Dropzone>
-                            <div className={styles.actionButtonsContainer}>
-                                <>
-                                    <Tooltip content={t('Upload an image for OCR translation')} placement='bottom'>
-                                        <Dropzone onDrop={onDrop}>
-                                            {({ getRootProps, getInputProps }) => (
-                                                <div {...getRootProps()} className={styles.actionButton}>
-                                                    <input {...getInputProps({ multiple: false })} />
-                                                    <BsTextareaT size={18} />
-                                                </div>
-                                            )}
-                                        </Dropzone>
-                                    </Tooltip>
-                                    <StatefulTooltip
-                                        content={
-                                            <Trans
-                                                i18nKey='words are collected'
-                                                values={{
-                                                    collectTotal: collectedWordTotal,
-                                                }}
-                                            />
-                                        }
-                                        showArrow
-                                        placement='top'
+                                    <Button
+                                        size='mini'
+                                        onClick={handleSubmit}
+                                        startEnhancer={<IoIosRocket size={13} />}
+                                        overrides={{
+                                            StartEnhancer: {
+                                                style: {
+                                                    marginInlineEnd: '6px',
+                                                },
+                                            },
+                                            BaseButton: {
+                                                style: {
+                                                    fontWeight: 'normal',
+                                                    fontSize: '12px',
+                                                    padding: '4px 8px',
+                                                    ...quietPrimaryButtonStyle,
+                                                },
+                                            },
+                                        }}
                                     >
-                                        <div
-                                            className={styles.actionButton}
-                                            onClick={() => setShowWordbookButtons((e) => !e)}
-                                        >
-                                            <AiOutlineFileSync size={18} />
-                                        </div>
-                                    </StatefulTooltip>
-                                    {showWordbookButtons && (
-                                        <>
-                                            <StatefulTooltip content={t('Collection Review')} showArrow placement='top'>
-                                                <div
-                                                    className={styles.actionButton}
-                                                    onClick={() => setVocabularyType('vocabulary')}
-                                                >
-                                                    <MdGrade size={18} />
-                                                </div>
-                                            </StatefulTooltip>
-                                            <StatefulTooltip
-                                                content={t('Export your collection as a csv file')}
-                                                showArrow
-                                                placement='top'
-                                            >
-                                                <div className={styles.actionButton} onClick={onCsvExport}>
-                                                    <TbCsv size={18} />
-                                                </div>
-                                            </StatefulTooltip>
-                                            <StatefulTooltip content='Big Bang' showArrow placement='top'>
-                                                <div
-                                                    className={styles.actionButton}
-                                                    onClick={() => setVocabularyType('article')}
-                                                >
-                                                    <FcIdea size={18} />
-                                                </div>
-                                            </StatefulTooltip>
-                                        </>
-                                    )}
-                                </>
+                                        {t('Submit')}
+                                    </Button>
+                                </div>
+                            </div>
+                            <div className={styles.actionButtonsContainer}>
                                 <div style={{ marginInlineStart: 'auto' }}></div>
                                 {!!editableText.length && (
                                     <>
@@ -2375,37 +1342,12 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                                 </div>
                                             </Tooltip>
                                         )}
-                                        <Tooltip content={t('Speak')} placement='bottom'>
-                                            <div className={styles.actionButton} onClick={clickSpeakerIcon}>
-                                                <SpeakerIcon
-                                                    size={18}
-                                                    provider={settings.tts?.provider}
-                                                    text={editableText}
-                                                    lang={sourceLang}
-                                                    voice={
-                                                        settings.tts?.voices?.find((item) => item.lang === sourceLang)
-                                                            ?.voice
-                                                    }
-                                                    rate={settings.tts?.rate}
-                                                    volume={settings.tts?.volume}
-                                                    onWordBoundary={(wordIndex) => {
-                                                        const word = segmentSpeechText(editableText, sourceLang).find(
-                                                            (part) => part.wordIndex === wordIndex
-                                                        )
-                                                        if (word) {
-                                                            setSpeakingInputRange([word.start, word.end])
-                                                        }
-                                                    }}
-                                                    onPlaybackEnd={() => setSpeakingInputRange(undefined)}
-                                                />
-                                            </div>
-                                        </Tooltip>
                                         <CopyButton text={editableText} styles={styles}></CopyButton>
                                     </>
                                 )}
                             </div>
                         </div>
-                        {translateDeps.text !== '' && activateAction?.id === translateDeps.action?.id && (
+                        {translateDeps.text !== '' && activeMode === translateDeps.mode && (
                             <div
                                 className={styles.popupCardTranslatedContainer}
                                 ref={translatedContainerRef}
@@ -2432,16 +1374,14 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                     </div>
                                 )}
                                 {errorMessage ? (
-                                    <>
-                                        <div className={styles.errorMessage}>
-                                            <span>{errorMessage}</span>
-                                            <Tooltip content={t('Retry')} placement='bottom'>
-                                                <div onClick={() => forceTranslate()} className={styles.actionButton}>
-                                                    <RxReload size={18} />
-                                                </div>
-                                            </Tooltip>
-                                        </div>
-                                    </>
+                                    <div className={styles.errorMessage}>
+                                        <span>{errorMessage}</span>
+                                        <Tooltip content={t('Retry')} placement='bottom'>
+                                            <div onClick={() => forceTranslate()} className={styles.actionButton}>
+                                                <RxReload size={18} />
+                                            </div>
+                                        </Tooltip>
+                                    </div>
                                 ) : (
                                     <div
                                         style={{
@@ -2456,139 +1396,14 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                             }}
                                         >
                                             <div>
-                                                {currentTranslateMode === 'explain-code' ||
-                                                activateAction?.outputRenderingFormat === 'markdown' ? (
-                                                    <>
-                                                        <Markdown
-                                                            speechLang={
-                                                                isLoading
-                                                                    ? undefined
-                                                                    : isWordMode
-                                                                    ? sourceLang
-                                                                    : targetLang ?? 'en'
-                                                            }
-                                                            speechText={editableText}
-                                                            ttsProvider={settings.tts?.provider}
-                                                            ttsVoice={
-                                                                settings.tts?.voices?.find(
-                                                                    (item) =>
-                                                                        item.lang ===
-                                                                        (isWordMode ? sourceLang : targetLang ?? 'en')
-                                                                )?.voice
-                                                            }
-                                                            ttsRate={settings.tts?.rate}
-                                                            ttsVolume={settings.tts?.volume}
-                                                        >
-                                                            {translatedText}
-                                                        </Markdown>
-                                                        {isLoading && <span className={styles.caret} />}
-                                                    </>
-                                                ) : activateAction?.outputRenderingFormat === 'latex' ? (
-                                                    <>
-                                                        <Latex>{translatedText}</Latex>
-                                                        {isLoading && <span className={styles.caret} />}
-                                                    </>
-                                                ) : (
-                                                    translatedLines.map((line, i) => {
-                                                        const lineStart = translatedLines
-                                                            .slice(0, i)
-                                                            .reduce((length, item) => length + item.length + 1, 0)
-                                                        const lineHighlightRange = speakingOutputRange
-                                                            ? ([
-                                                                  Math.max(0, speakingOutputRange[0] - lineStart),
-                                                                  Math.min(
-                                                                      line.length,
-                                                                      speakingOutputRange[1] - lineStart
-                                                                  ),
-                                                              ] as [number, number])
-                                                            : undefined
-                                                        return (
-                                                            <div className={styles.paragraph} key={`p-${i}`}>
-                                                                {isWordMode && i === 0 ? (
-                                                                    <div
-                                                                        style={{
-                                                                            display: 'flex',
-                                                                            alignItems: 'center',
-                                                                            gap: '5px',
-                                                                        }}
-                                                                    >
-                                                                        {isLoading ? (
-                                                                            line
-                                                                        ) : (
-                                                                            <PhoneticText
-                                                                                text={line}
-                                                                                fallbackText={editableText}
-                                                                                highlightRange={lineHighlightRange}
-                                                                                lang={sourceLang}
-                                                                                provider={settings.tts?.provider}
-                                                                                voice={
-                                                                                    settings.tts?.voices?.find(
-                                                                                        (item) =>
-                                                                                            item.lang === sourceLang
-                                                                                    )?.voice
-                                                                                }
-                                                                                rate={settings.tts?.rate}
-                                                                                volume={settings.tts?.volume}
-                                                                            />
-                                                                        )}
-                                                                        {!isLoading && (
-                                                                            <StatefulTooltip
-                                                                                content={
-                                                                                    isCollectedWord
-                                                                                        ? t('Remove from collection')
-                                                                                        : t('Add to collection')
-                                                                                }
-                                                                                showArrow
-                                                                                placement='right'
-                                                                            >
-                                                                                <div
-                                                                                    className={styles.actionButton}
-                                                                                    onClick={() =>
-                                                                                        onWordCollection(
-                                                                                            isCollectedWord
-                                                                                        )
-                                                                                    }
-                                                                                >
-                                                                                    {isCollectedWord ? (
-                                                                                        <MdGrade size={18} />
-                                                                                    ) : (
-                                                                                        <MdOutlineGrade size={18} />
-                                                                                    )}
-                                                                                </div>
-                                                                            </StatefulTooltip>
-                                                                        )}
-                                                                    </div>
-                                                                ) : isLoading ? (
-                                                                    line
-                                                                ) : (
-                                                                    <PhoneticText
-                                                                        text={line}
-                                                                        fallbackText={editableText}
-                                                                        highlightRange={lineHighlightRange}
-                                                                        lang={
-                                                                            isWordMode ? sourceLang : targetLang ?? 'en'
-                                                                        }
-                                                                        provider={settings.tts?.provider}
-                                                                        voice={
-                                                                            settings.tts?.voices?.find(
-                                                                                (item) =>
-                                                                                    item.lang ===
-                                                                                    (isWordMode
-                                                                                        ? sourceLang
-                                                                                        : targetLang ?? 'en')
-                                                                            )?.voice
-                                                                        }
-                                                                        rate={settings.tts?.rate}
-                                                                        volume={settings.tts?.volume}
-                                                                    />
-                                                                )}
-                                                                {isLoading && i === translatedLines.length - 1 && (
-                                                                    <span className={styles.caret} />
-                                                                )}
-                                                            </div>
-                                                        )
-                                                    })
-                                                )}
+                                                {translatedLines.map((line, i) => (
+                                                    <div className={styles.paragraph} key={i}>
+                                                        {line}
+                                                        {isLoading && i === translatedLines.length - 1 && (
+                                                            <span className={styles.caret} />
+                                                        )}
+                                                    </div>
+                                                ))}
                                             </div>
                                         </div>
                                         {translatedText && (
@@ -2601,49 +1416,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                                             className={styles.actionButton}
                                                         >
                                                             <RxReload size={18} />
-                                                        </div>
-                                                    </Tooltip>
-                                                )}
-                                                <Tooltip content={t('Speak')} placement='bottom'>
-                                                    <div className={styles.actionButton} onClick={clickSpeakerIcon}>
-                                                        <SpeakerIcon
-                                                            size={18}
-                                                            provider={settings.tts?.provider}
-                                                            text={translatedText}
-                                                            lang={targetLang ?? 'en'}
-                                                            voice={
-                                                                settings.tts?.voices?.find(
-                                                                    (item) => item.lang === targetLang
-                                                                )?.voice
-                                                            }
-                                                            rate={settings.tts?.rate}
-                                                            volume={settings.tts?.volume}
-                                                            onWordBoundary={(wordIndex) => {
-                                                                const word = segmentSpeechText(
-                                                                    translatedText,
-                                                                    targetLang ?? 'en'
-                                                                ).find((part) => part.wordIndex === wordIndex)
-                                                                if (word) {
-                                                                    setSpeakingOutputRange([word.start, word.end])
-                                                                }
-                                                            }}
-                                                            onPlaybackEnd={() => setSpeakingOutputRange(undefined)}
-                                                        />
-                                                    </div>
-                                                </Tooltip>
-                                                {isWordMode && (
-                                                    <Tooltip content={t('Auto collect')} placement='bottom'>
-                                                        <div
-                                                            className={styles.actionButton}
-                                                            onClick={() => {
-                                                                setIsAutoCollectOn((prevState) => !prevState)
-                                                            }}
-                                                        >
-                                                            {isAutoCollectOn ? (
-                                                                <LuStar size={18} />
-                                                            ) : (
-                                                                <LuStarOff size={18} />
-                                                            )}
                                                         </div>
                                                     </Tooltip>
                                                 )}
@@ -2681,8 +1453,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                     const browser = (await import('webextension-polyfill')).default
                                     await browser.runtime.sendMessage({
                                         type: 'openOptionsPage',
-                                        openaiAPIKeyPromotionID: openaiAPIKeyPromotion?.id,
-                                        headerPromotionID: settingsHeaderPromotion?.id,
                                     })
                                 } else {
                                     setShowSettings((s: boolean) => !s)
@@ -2701,74 +1471,28 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                 {showSettings ? (
                                     <TiArrowBack size={15} />
                                 ) : (
-                                    <div
+                                    <IoSettingsOutline
                                         style={{
-                                            position: 'relative',
+                                            display: 'block',
                                         }}
-                                    >
-                                        <IoSettingsOutline
-                                            style={{
-                                                display: 'block',
-                                            }}
-                                            size={18}
-                                        />
-                                        {shouldShowPromotionNotification &&
-                                            (openaiAPIKeyPromotion || settingsHeaderPromotion) &&
-                                            (!openaiAPIKeyPromotionShowed || !settingsHeaderPromotionShowed) && (
-                                                <div
-                                                    style={{
-                                                        position: 'absolute',
-                                                        width: '0.45rem',
-                                                        height: '0.45rem',
-                                                        top: '-4px',
-                                                        insetInlineEnd: '-6px',
-                                                        borderRadius: '50%',
-                                                        backgroundColor: settingsHeaderPromotionShowed
-                                                            ? theme.colors.warning400
-                                                            : theme.colors.accent300,
-                                                    }}
-                                                />
-                                            )}
-                                    </div>
+                                        size={18}
+                                    />
                                 )}
                                 {showSettings ? t('Go back') : ''}
                             </div>
                         </Button>
                     </Tooltip>
-                    {!showSettings && (navCan.back || navCan.forward) && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-                            <Tooltip content={t('Back')} placement='top'>
-                                <div
-                                    onClick={goBack}
-                                    className={navCan.back ? styles.actionButton : styles.actionButtonDisabled}
-                                >
-                                    <IoChevronBackOutline size={18} />
-                                </div>
-                            </Tooltip>
-                            <Tooltip content={t('Forward')} placement='top'>
-                                <div
-                                    onClick={goForward}
-                                    className={navCan.forward ? styles.actionButton : styles.actionButtonDisabled}
-                                >
-                                    <IoChevronForwardOutline size={18} />
-                                </div>
-                            </Tooltip>
-                        </div>
-                    )}
                     {!showSettings && (
                         <div className={styles.poweredBy}>
                             Powered by{' '}
                             <div className={styles.brand}>
-                                {React.createElement(engineIcons[activateAction?.provider || settings.provider], {
+                                {React.createElement(engineIcons[settings.provider], {
                                     size: 10,
                                 })}
-                                {activateAction?.provider || settings.provider}
+                                {settings.provider}
                             </div>
-                            {(activateAction?.apiModel || translateDeps.engineModel) &&
-                                ` ${activateAction?.apiModel || translateDeps.engineModel}`}
-                            {(activateAction?.provider || settings.provider) === 'Claude' &&
-                                (activateAction?.thinking ?? settings.claudeThinking) &&
-                                ' · Thinking Mode'}
+                            {translateDeps.engineModel && ` ${translateDeps.engineModel}`}
+                            {settings.provider === 'Claude' && settings.claudeThinking && ' · Thinking Mode'}
                         </div>
                     )}
                     {!showSettings && (
@@ -2804,61 +1528,10 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                     )}
                 </div>
             )}
-            <Modal
-                isOpen={vocabularyType !== 'hide'}
-                onClose={() => setVocabularyType('hide')}
-                closeable
-                overrides={{
-                    Close: {
-                        style: {
-                            display: 'none',
-                        },
-                    },
-                }}
-                size='auto'
-                autoFocus
-                animate
-                role='dialog'
-            >
-                <Vocabulary
-                    onCancel={() => setVocabularyType('hide')}
-                    onInsert={(content, highlightWords) => {
-                        setEditableText(content)
-                        setHighlightWords(highlightWords)
-                        setActivateAction(actions?.find((action) => action.mode === 'translate'))
-                        setVocabularyType('hide')
-                    }}
-                    type={vocabularyType as 'vocabulary' | 'article'}
-                />
-            </Modal>
-            <Modal
-                isOpen={showActionManager}
-                onClose={() => {
-                    setShowActionManager(false)
-                    refreshActions()
-                }}
-                closeable
-                size='auto'
-                autoFocus
-                animate
-                role='dialog'
-            >
-                <ModalHeader>
-                    <div
-                        style={{
-                            padding: 5,
-                        }}
-                    />
-                </ModalHeader>
-                <ModalBody>
-                    <ActionManager draggable={props.showSettingsIcon} />
-                </ModalBody>
-            </Modal>
             {isHistoryOpen ? (
                 <TranslationHistory
                     isOpen
-                    actions={actions ?? []}
-                    activeActionId={activateAction?.id}
+                    activeMode={activeMode}
                     onClose={() => setIsHistoryOpen(false)}
                     onRestore={handleHistoryRestore}
                 />

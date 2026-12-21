@@ -74,7 +74,10 @@ export async function getSettings(): Promise<ISettings> {
     if (settings.autoTranslate === undefined || settings.autoTranslate === null) {
         settings.autoTranslate = defaultAutoTranslate
     }
-    if (!settings.defaultTranslateMode) {
+    if (
+        !settings.defaultTranslateMode ||
+        !['translate', 'polishing', 'summarize', 'nop'].includes(settings.defaultTranslateMode)
+    ) {
         settings.defaultTranslateMode = 'translate'
     }
     if (!settings.defaultTargetLanguage) {
@@ -95,9 +98,6 @@ export async function getSettings(): Promise<ISettings> {
     if (!settings.themeType) {
         settings.themeType = 'followTheSystem'
     }
-    if (settings.tts?.provider && settings.tts.provider !== 'WebSpeech') {
-        settings.tts = { ...settings.tts, provider: 'WebSpeech' }
-    }
     if (!settings.claudeAPIURL) {
         settings.claudeAPIURL = 'https://api.anthropic.com'
     }
@@ -112,9 +112,6 @@ export async function getSettings(): Promise<ISettings> {
     }
     if (settings.uiFontSize === undefined || settings.uiFontSize === null) {
         settings.uiFontSize = 14
-    }
-    if (settings.iconSize === undefined || settings.iconSize === null) {
-        settings.iconSize = 15
     }
     if (settings.thinkingEnabled === undefined || settings.thinkingEnabled === null) {
         settings.thinkingEnabled = false
@@ -154,62 +151,6 @@ export const isDarkMode = async () => {
 }
 
 export const isFirefox = () => /firefox/i.test(navigator.userAgent)
-
-export const isUsingOpenAIOfficialAPIEndpoint = async () => {
-    const settings = await getSettings()
-    return settings.provider === defaultProvider && settings.apiURL === defaultAPIURL
-}
-
-export const isUsingOpenAIOfficial = async () => {
-    return await isUsingOpenAIOfficialAPIEndpoint()
-}
-
-// Quote a CSV field; a double quote inside it is written as two, otherwise
-// one quote in the text ends the field early and shifts every column after it.
-function toCsvField(value: unknown) {
-    return '"' + `${value}`.replace(/"/g, '""') + '"'
-}
-
-function buildCsv<T extends Record<string, string | number>>(rows: T[]) {
-    const columns = Object.keys(rows[0])
-    let csvFile = ''
-    for (const key of columns) {
-        csvFile += key + ','
-    }
-    csvFile += '\r\n'
-    const processRow = function (row: T) {
-        let s = ''
-        for (const key of columns) {
-            if (key === 'updatedAt') {
-                s += '\t' + `${row[key]}` + ','
-            } else {
-                s += toCsvField(row[key]) + ','
-            }
-        }
-        return s + '\r\n'
-    }
-
-    for (let i = 0; i < rows.length; i++) {
-        csvFile += processRow(rows[i])
-    }
-    return csvFile
-}
-
-// js to csv
-export async function exportToCsv<T extends Record<string, string | number>>(filename: string, rows: T[]) {
-    if (!rows.length) return
-    filename += '.csv'
-    const csvFile = buildCsv(rows)
-
-    const link = document.createElement('a')
-    if (link.download !== undefined) {
-        link.setAttribute('href', 'data:text/csv;charset=utf-8,' + encodeURIComponent('\ufeff' + csvFile))
-        link.setAttribute('download', filename)
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
-    }
-}
 
 interface FetchSSEOptions extends RequestInit {
     onMessage(data: string): Promise<void>

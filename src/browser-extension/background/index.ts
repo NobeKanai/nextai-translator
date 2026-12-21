@@ -3,10 +3,7 @@ import './webdav'
 import browser from 'webextension-polyfill'
 import { BackgroundEventNames } from '../../common/background/eventnames'
 import { BackgroundFetchRequestMessage, BackgroundFetchResponseMessage } from '../../common/background/fetch'
-import { vocabularyInternalService } from '../../common/internal-services/vocabulary'
-import { actionInternalService } from '../../common/internal-services/action'
 import { historyInternalService } from '../../common/internal-services/history'
-import { optionsPageHeaderPromotionIDKey, optionsPageOpenaiAPIKeyPromotionIDKey } from '../common'
 
 browser.contextMenus?.create(
     {
@@ -145,28 +142,9 @@ async function callMethod(request: any, service: any): Promise<any> {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 browser.runtime.onMessage.addListener(async (request) => {
     switch (request.type) {
-        case BackgroundEventNames.vocabularyService:
-            return await callMethod(request, vocabularyInternalService)
-        case BackgroundEventNames.actionService:
-            return await callMethod(request, actionInternalService)
         case BackgroundEventNames.historyService:
             return await callMethod(request, historyInternalService)
-        case BackgroundEventNames.getItem:
-            const resp = await browser.storage.local.get(request.key)
-            return {
-                value: resp[request.key],
-            }
-        case BackgroundEventNames.setItem:
-            return await browser.storage.local.set({
-                [request.key]: request.value,
-            })
-        case BackgroundEventNames.removeItem:
-            return await browser.storage.local.remove(request.key)
         case 'openOptionsPage':
-            await browser.storage.local.set({
-                [optionsPageOpenaiAPIKeyPromotionIDKey]: request.openaiAPIKeyPromotionID,
-            })
-            await browser.storage.local.set({ [optionsPageHeaderPromotionIDKey]: request.headerPromotionID })
             browser.runtime.openOptionsPage()
             return
     }

@@ -4,7 +4,6 @@ import React from 'react'
 import icon from '@/common/assets/images/icon.png'
 import { containerID, popupCardID, popupCardOffset, popupThumbID, zIndex } from './consts'
 import { Translator } from '@/common/components/Translator'
-import { InlineLookupContainer } from './InlineLookupContainer'
 import { getContainer, queryPopupThumbElement } from './utils'
 import { create } from 'jss'
 import preset from 'jss-preset-default'
@@ -58,7 +57,6 @@ async function hidePopupThumb() {
 function hidePopupCard() {
     ++popupRequest
     if (activePopup) {
-        speechSynthesis.cancel()
         activePopup.root.unmount()
         activePopup.stopTrackingLanguage()
         activePopup = null
@@ -124,7 +122,6 @@ async function showPopupCard(reference: ReferenceElement, text: string, autoFocu
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ;(window as any).__IS_OT_BROWSER_EXTENSION_CONTENT_SCRIPT__ = true
     const JSS = JssProvider
-    let isCompact = settings.useCompactLookup ?? false
     // Only this card element, never the host page's <html>.
     const stopTrackingLanguage = trackElementLanguage($popupCard)
     const popup: PopupCard = {
@@ -134,11 +131,7 @@ async function showPopupCard(reference: ReferenceElement, text: string, autoFocu
         pinned: settings.pinned ?? false,
         updateText(nextText) {
             text = nextText
-            if (isCompact) {
-                render()
-            } else {
-                setExternalOriginalText(text)
-            }
+            setExternalOriginalText(text)
         },
     }
     activePopup = popup
@@ -149,45 +142,27 @@ async function showPopupCard(reference: ReferenceElement, text: string, autoFocu
         utils.setSettings({ pinned: popup.pinned }).catch(console.error)
     }
 
-    function expand() {
-        isCompact = false
-        setExternalOriginalText(text)
-        render()
-    }
-
     function render() {
         popup.root.render(
             <React.StrictMode>
                 <GlobalSuspense>
                     <JSS jss={jss} generateId={generateId} classNamePrefix='__yetone-nextai-translator-jss-'>
                         <StyletronProvider value={engine}>
-                            <LayersManager zIndex={isCompact ? Number(zIndex) : undefined}>
-                                <InnerContainer reference={reference} compact={isCompact}>
-                                    {isCompact ? (
-                                        <InlineLookupContainer
-                                            text={text}
-                                            pinned={popup.pinned}
-                                            onTogglePin={togglePin}
-                                            onExpand={expand}
-                                            onClose={hidePopupCard}
-                                        />
-                                    ) : (
-                                        <>
-                                            <TitleBar
-                                                pinned={popup.pinned}
-                                                onTogglePin={togglePin}
-                                                onClose={hidePopupCard}
-                                                engine={engine}
-                                            />
-                                            <Translator
-                                                engine={engine}
-                                                autoFocus={autoFocus}
-                                                showSettingsIcon
-                                                defaultShowSettings={false}
-                                                showLogo={false}
-                                            />
-                                        </>
-                                    )}
+                            <LayersManager>
+                                <InnerContainer reference={reference}>
+                                    <TitleBar
+                                        pinned={popup.pinned}
+                                        onTogglePin={togglePin}
+                                        onClose={hidePopupCard}
+                                        engine={engine}
+                                    />
+                                    <Translator
+                                        engine={engine}
+                                        autoFocus={autoFocus}
+                                        showSettingsIcon
+                                        defaultShowSettings={false}
+                                        showLogo={false}
+                                    />
                                 </InnerContainer>
                             </LayersManager>
                         </StyletronProvider>
@@ -197,7 +172,7 @@ async function showPopupCard(reference: ReferenceElement, text: string, autoFocu
         )
     }
 
-    if (!isCompact) setExternalOriginalText(text)
+    setExternalOriginalText(text)
     render()
 }
 
