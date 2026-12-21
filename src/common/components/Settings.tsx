@@ -10,6 +10,7 @@ import * as utils from '../utils'
 import { Client as Styletron } from 'styletron-engine-atomic'
 import { Provider as StyletronProvider } from 'styletron-react'
 import { BaseProvider, LightTheme } from 'baseui-sd'
+import { FormControl } from 'baseui-sd/form-control'
 import { Input } from 'baseui-sd/input'
 import { createForm } from './Form'
 import { Button, ButtonProps } from 'baseui-sd/button'
@@ -59,14 +60,10 @@ import { RxSpeakerLoud } from 'react-icons/rx'
 import { Notification } from 'baseui-sd/notification'
 import { usePromotionNeverDisplay } from '../hooks/usePromotionNeverDisplay'
 import { CUSTOM_MODEL_ID } from '../constants'
-import { filterModelOptions, isDatedModel, sortModelOptions } from './model-option-filter'
-import modelPickerStyles from './ModelPicker.module.css'
+import { sortModelOptions } from './model-option-filter'
 import useResizeObserver from 'use-resize-observer'
 import NumberInput from './NumberInput'
 import { WebDAVSettings } from './WebDAVSettings'
-import { SettingsGroup, SettingsRow } from './SettingsRow'
-import settingsRowStyles from './SettingsRow.module.css'
-import { SegmentedControl } from './SegmentedControl'
 import { settingKeys } from '../settings-schema'
 import { SyncError, type SettingsChanges } from '../webdav-sync'
 import { applyWebDAVChanges, getWebDAVState, withWebDAVLock } from '../webdav-schedule'
@@ -169,11 +166,23 @@ function ThemeTypeSelector({ value, onChange, onBlur }: IThemeTypeSelectorProps)
     const { t } = useTranslation()
 
     return (
-        <SegmentedControl<ThemeType>
-            aria-label={t('Theme')}
-            value={value}
-            onChange={onChange}
+        <Select
+            size='compact'
             onBlur={onBlur}
+            searchable={false}
+            clearable={false}
+            value={
+                value
+                    ? [
+                          {
+                              id: value,
+                          },
+                      ]
+                    : []
+            }
+            onChange={(params) => {
+                onChange?.(params.value[0].id as ThemeType)
+            }}
             options={[
                 { label: t('Follow the System'), id: 'followTheSystem' },
                 { label: t('Dark'), id: 'dark' },
@@ -193,11 +202,23 @@ function LanguageDetectionEngineSelector({ value, onChange, onBlur }: ILanguageD
     const { t } = useTranslation()
 
     return (
-        <SegmentedControl<LanguageDetectionEngine>
-            aria-label={t('Language detection engine')}
-            value={value}
-            onChange={onChange}
+        <Select
+            size='compact'
             onBlur={onBlur}
+            searchable={false}
+            clearable={false}
+            value={
+                value
+                    ? [
+                          {
+                              id: value,
+                          },
+                      ]
+                    : []
+            }
+            onChange={(params) => {
+                onChange?.(params.value[0].id as LanguageDetectionEngine)
+            }}
             options={[
                 { label: t('Baidu'), id: 'baidu' },
                 { label: t('Google'), id: 'google' },
@@ -218,14 +239,18 @@ function MiniMaxAPIURLSelector({ value, onChange, onBlur }: IMiniMaxAPIURLSelect
     const { t } = useTranslation()
 
     return (
-        <SegmentedControl<string>
-            aria-label={t('API URL')}
-            value={value || utils.miniMaxGlobalAPIURL}
-            onChange={onChange}
+        <Select
+            size='compact'
             onBlur={onBlur}
+            searchable={false}
+            clearable={false}
+            value={[{ id: value || utils.miniMaxGlobalAPIURL }]}
+            onChange={(params) => {
+                onChange?.(params.value[0].id as string)
+            }}
             options={[
-                { label: t('Global'), title: 'api.minimax.io', id: utils.miniMaxGlobalAPIURL },
-                { label: t('Mainland China'), title: 'api.minimaxi.com', id: utils.miniMaxChinaAPIURL },
+                { label: `${t('Global')} (api.minimax.io)`, id: utils.miniMaxGlobalAPIURL },
+                { label: `${t('Mainland China')} (api.minimaxi.com)`, id: utils.miniMaxChinaAPIURL },
             ]}
         />
     )
@@ -242,14 +267,16 @@ function ThinkingLevelSelector({ value, onChange, onBlur, miniMaxM4 = false }: I
     const { t } = useTranslation()
 
     return (
-        <SegmentedControl<string>
-            aria-label={t('Thinking Level')}
-            value={value || (miniMaxM4 ? 'auto' : 'medium')}
-            onChange={(level) => {
-                onChange?.(level)
+        <Select
+            size='compact'
+            onBlur={onBlur}
+            searchable={false}
+            clearable={false}
+            value={[{ id: value || (miniMaxM4 ? 'auto' : 'medium') }]}
+            onChange={(params) => {
+                onChange?.(params.value[0].id as string)
                 onBlur?.()
             }}
-            onBlur={onBlur}
             options={[
                 ...(miniMaxM4 ? [{ id: 'auto', label: t('Provider default') }] : []),
                 { id: 'low', label: t('Low') },
@@ -504,18 +531,24 @@ function TTSVoicesSettings({ value, onChange, onBlur }: ITTSVoicesSettingsProps)
         [value]
     )
 
+    const fieldLabel = (text: string) => (
+        <div style={{ flexShrink: 0, padding: '0.25em 0', fontSize: '1.2em', fontWeight: 600 }}>{text}</div>
+    )
+
     return (
         <>
-            <SettingsRow label={t('Provider')}>
-                <SegmentedControl
-                    aria-label={t('Provider')}
-                    options={ttsProviderOptions.map((option) => ({ ...option, label: t(option.label) }))}
-                    value={value?.provider ?? defaultTTSProvider}
-                    onChange={handleChangeProvider}
+            <FormControl label={fieldLabel(t('Provider'))}>
+                <Select
+                    size='compact'
+                    searchable={false}
+                    clearable={false}
+                    options={ttsProviderOptions.map((option) => ({ id: option.id, label: t(option.label) }))}
+                    value={[{ id: value?.provider ?? defaultTTSProvider }]}
+                    onChange={({ option }) => option && handleChangeProvider(option.id as TTSProvider)}
                     onBlur={onBlur}
                 />
-            </SettingsRow>
-            <SettingsRow label={t('Rate')}>
+            </FormControl>
+            <FormControl label={fieldLabel(t('Rate'))}>
                 <Slider
                     min={1}
                     max={20}
@@ -533,8 +566,8 @@ function TTSVoicesSettings({ value, onChange, onBlur }: ITTSVoicesSettingsProps)
                         ),
                     }}
                 />
-            </SettingsRow>
-            <SettingsRow label={t('Volume')}>
+            </FormControl>
+            <FormControl label={fieldLabel(t('Volume'))}>
                 <Slider
                     min={0}
                     max={100}
@@ -552,8 +585,8 @@ function TTSVoicesSettings({ value, onChange, onBlur }: ITTSVoicesSettingsProps)
                         ),
                     }}
                 />
-            </SettingsRow>
-            <SettingsRow label={t('Voice')} wide>
+            </FormControl>
+            <FormControl label={fieldLabel(t('Voice'))}>
                 <div>
                     <div
                         style={{
@@ -666,7 +699,7 @@ function TTSVoicesSettings({ value, onChange, onBlur }: ITTSVoicesSettingsProps)
                         </Button>
                     </div>
                 </div>
-            </SettingsRow>
+            </FormControl>
         </>
     )
 }
@@ -719,15 +752,12 @@ function Ii18nSelector({ value, onChange, onBlur }: Ii18nSelectorProps) {
 }
 
 interface APIModelSelectorProps {
-    'currentProvider': Provider
-    'provider': Provider
-    'apiKey'?: string
-    'value'?: string
-    'onChange'?: (value: string) => void
-    'onBlur'?: () => void
-    'rowLabel'?: React.ReactNode
-    'rowCaption'?: React.ReactNode
-    'aria-labelledby'?: string
+    currentProvider: Provider
+    provider: Provider
+    apiKey?: string
+    value?: string
+    onChange?: (value: string) => void
+    onBlur?: () => void
 }
 
 interface APIModelOption {
@@ -743,19 +773,14 @@ export function APIModelSelector({
     value,
     onChange,
     onBlur,
-    rowLabel,
-    rowCaption,
-    'aria-labelledby': labelledBy,
 }: APIModelSelectorProps) {
     const { t } = useTranslation()
+    const { theme } = useTheme()
     const [isLoading, setIsLoading] = useState(false)
     const [options, setOptions] = useState<APIModelOption[]>([])
     const [errMsg, setErrMsg] = useState<string>()
     const [isChatGPTNotLogin, setIsChatGPTNotLogin] = useState(false)
     const [refreshFlag, refresh] = useReducer((x: number) => x + 1, 0)
-    const [modelList, setModelList] = useState<'basic' | 'advanced'>('basic')
-    const groupName = useId()
-    const searchInput = useRef<HTMLInputElement>(null)
 
     useEffect(() => {
         let current = true
@@ -799,11 +824,6 @@ export function APIModelSelector({
         }
     }, [apiKey, currentProvider, provider, refreshFlag])
 
-    const [query, setQuery] = useState('')
-    useEffect(() => {
-        setQuery('')
-    }, [currentProvider, provider])
-
     useEffect(() => {
         if (provider !== currentProvider || options.length === 0 || value) {
             return
@@ -819,132 +839,108 @@ export function APIModelSelector({
     }, [currentProvider, onChange, options, provider, value])
 
     const ordered = useMemo(() => sortModelOptions(options), [options])
-    const selected = ordered.find((option) => option.id === value)
-    const currentOption: APIModelOption | undefined =
-        value && !selected ? { id: value, name: value === CUSTOM_MODEL_ID ? t('Custom Model Name') : value } : undefined
-    const selectedName = (selected ?? currentOption)?.name
-    const available = currentOption ? sortModelOptions([...ordered, currentOption]) : ordered
-    const visible = filterModelOptions(
-        modelList === 'basic' ? available.filter((option) => !isDatedModel(option)) : available,
-        query
-    )
-    const custom = query.trim()
-    const canUseCustom = custom.length > 0 && !available.some((option) => option.id === custom)
-
-    function choose(model: string) {
-        setQuery('')
-        onChange?.(model)
-    }
+    const selectOptions = useMemo(() => {
+        const list = ordered.map((option) => ({
+            id: option.id,
+            label: option.name,
+            description: option.description,
+        }))
+        if (value && !list.some((opt) => opt.id === value)) {
+            list.unshift({
+                id: value,
+                label: value === CUSTOM_MODEL_ID ? t('Custom Model Name') : value,
+                description: undefined,
+            })
+        }
+        return list
+    }, [ordered, t, value])
 
     return (
-        <div
-            className={modelPickerStyles.picker}
-            onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget)) onBlur?.()
-            }}
-        >
-            {(rowLabel || selectedName) && (
-                <div className={modelPickerStyles.heading}>
-                    {rowLabel}
-                    {selectedName && (
-                        <span className={modelPickerStyles.selectedModel} title={selectedName}>
-                            {selectedName}
-                        </span>
-                    )}
-                </div>
-            )}
-            {rowCaption}
-            <div className={modelPickerStyles.searchControls}>
-                <SegmentedControl
-                    aria-label={t('Model list')}
-                    value={modelList}
-                    options={[
-                        { id: 'basic', label: t('Basic') },
-                        { id: 'advanced', label: t('Advanced') },
-                    ]}
-                    onChange={setModelList}
-                />
-                <Input
+        <div>
+            <div
+                style={{
+                    display: 'flex',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                }}
+            >
+                <Select
+                    isLoading={isLoading}
                     size='compact'
-                    inputRef={searchInput}
-                    aria-label={t('Search or enter a model ID')}
+                    onBlur={onBlur}
+                    searchable
+                    creatable
+                    clearable={false}
                     placeholder={t('Search or enter a model ID')}
-                    value={query}
-                    onChange={(event) => setQuery(event.currentTarget.value)}
-                    onKeyDown={(event) => {
-                        if (event.key !== 'Enter' || event.nativeEvent.isComposing || !custom) return
-                        event.preventDefault()
-                        if (visible.some((option) => option.id === custom) || (canUseCustom && visible.length === 0)) {
-                            choose(custom)
+                    value={
+                        value
+                            ? [
+                                  {
+                                      id: value,
+                                      label:
+                                          selectOptions.find((opt) => opt.id === value)?.label ??
+                                          (value === CUSTOM_MODEL_ID ? t('Custom Model Name') : value),
+                                  },
+                              ]
+                            : []
+                    }
+                    onChange={(params) => {
+                        const chosen = params.value[0]
+                        if (chosen?.id) {
+                            onChange?.(String(chosen.id))
                         }
                     }}
+                    options={selectOptions}
+                    getOptionLabel={({ option }) => (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                            <div style={{ fontSize: '14px', color: theme.colors.contentPrimary }}>{option?.label}</div>
+                            {option?.description && (
+                                <div style={{ fontSize: '12px', color: theme.colors.contentTertiary }}>
+                                    {option.description}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                    getValueLabel={({ option }) => option.label}
                 />
                 <Button
                     type='button'
                     size='compact'
                     kind='secondary'
-                    className={settingsRowStyles.modelRefresh}
                     aria-label={t('Refresh models')}
                     title={t('Refresh models')}
-                    isLoading={isLoading}
-                    onClick={refresh}
+                    onClick={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        refresh()
+                    }}
                 >
-                    <IoRefreshSharp size={15} aria-hidden='true' />
+                    <IoRefreshSharp size={16} />
                 </Button>
             </div>
-            {visible.length > 0 && (
-                <div
-                    className={modelPickerStyles.options}
-                    role='radiogroup'
-                    aria-labelledby={labelledBy}
-                    aria-label={labelledBy ? undefined : t('API Model')}
-                >
-                    {visible.map((option) => (
-                        <label
-                            key={option.id}
-                            className={modelPickerStyles.option}
-                            title={option.description || option.id}
-                            onMouseDown={(event) => {
-                                // Keep the search field focused until the choice commits on WebKit.
-                                if (document.activeElement === searchInput.current) event.preventDefault()
-                            }}
-                        >
-                            <input
-                                type='radio'
-                                name={groupName}
-                                checked={option.id === value}
-                                onChange={() => choose(option.id)}
-                            />
-                            <span className={modelPickerStyles.chip}>{option.name}</span>
-                        </label>
-                    ))}
-                </div>
-            )}
-            {canUseCustom && (
-                <div className={modelPickerStyles.custom}>
-                    <button
-                        type='button'
-                        className={modelPickerStyles.chip}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => {
-                            searchInput.current?.focus()
-                            choose(custom)
-                        }}
-                    >
-                        {t('Use {{model}}', { model: custom })}
-                    </button>
-                </div>
-            )}
-            {selected?.description && <p className={modelPickerStyles.description}>{selected.description}</p>}
-            {errMsg && <div role='alert'>{errMsg}</div>}
-            {isChatGPTNotLogin && (
-                <div>
-                    {t('Please login to ChatGPT Web')}{' '}
-                    <a href='https://chat.openai.com' target='_blank' rel='noreferrer' style={linkStyle}>
-                        Login
-                    </a>
-                </div>
-            )}
+            <div
+                style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                    marginTop: errMsg || isChatGPTNotLogin ? 4 : 0,
+                }}
+            >
+                {errMsg && (
+                    <div role='alert' style={{ color: 'red', fontSize: '12px' }}>
+                        {errMsg}
+                    </div>
+                )}
+                {isChatGPTNotLogin && (
+                    <div style={{ color: theme.colors.contentPrimary, fontSize: '12px' }}>
+                        <span>{t('Please login to ChatGPT Web')}: </span>
+                        <a href='https://chat.openai.com' target='_blank' rel='noreferrer' style={linkStyle}>
+                            Login
+                        </a>
+                    </div>
+                )}
+            </div>
         </div>
     )
 }
@@ -1041,9 +1037,9 @@ const useStyles = createUseStyles({
         return {
             'display': 'flex',
             'flexDirection': 'column',
-            'gap': '4px',
-            'borderRadius': '12px',
-            'padding': '10px 14px',
+            'gap': '3px',
+            'borderRadius': '0.31rem',
+            'padding': '0.15rem 0.4rem',
             'color': props.themeType === 'dark' ? props.theme.colors.black : props.theme.colors.contentPrimary,
             'backgroundColor': props.theme.colors.warning100,
             '& p': {
@@ -1078,20 +1074,15 @@ const useStyles = createUseStyles({
 const useHotkeyRecorderStyles = createUseStyles({
     'hotkeyRecorder': (props: IThemedStyleProps) => ({
         position: 'relative',
-        boxSizing: 'border-box',
-        width: '100%',
-        minHeight: 'var(--settings-control-size)',
-        display: 'flex',
-        alignItems: 'center',
-        padding: '6px 28px 6px 10px',
-        fontSize: 'var(--settings-control-font-size)',
-        lineHeight: 'var(--settings-control-line-height)',
-        borderRadius: '8px',
+        height: '32px',
+        lineHeight: '32px',
+        padding: '0 14px',
+        borderRadius: '4px',
+        width: '300px',
         cursor: 'pointer',
         border: '1px dashed transparent',
-        backgroundColor: props.themeType === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+        backgroundColor: props.theme.colors.backgroundTertiary,
         color: props.theme.colors.primary,
-        transition: 'all 0.2s ease',
     }),
     'keyText': {
         minWidth: 0,
@@ -1099,15 +1090,14 @@ const useHotkeyRecorderStyles = createUseStyles({
     },
     'clearHotkey': {
         position: 'absolute',
-        top: '50%',
-        transform: 'translateY(-50%)',
-        insetInlineEnd: '10px',
+        top: '10px',
+        insetInlineEnd: '12px',
     },
-    'caption': (props: IThemedStyleProps) => ({
+    'caption': {
         marginTop: '4px',
         fontSize: '11px',
-        color: props.theme.colors.contentTertiary,
-    }),
+        color: '#999',
+    },
     'recording': {
         animation: '$recording 2s infinite',
     },
@@ -1116,8 +1106,8 @@ const useHotkeyRecorderStyles = createUseStyles({
             backgroundColor: 'transparent',
         },
         '50%': {
-            backgroundColor: 'rgba(128,128,128,0.12)',
-            borderColor: 'rgba(128,128,128,0.4)',
+            backgroundColor: 'rgb(238, 238, 238)',
+            borderColor: '#999',
         },
         '100%': {
             backgroundColor: 'transparent',
@@ -1356,7 +1346,7 @@ export function ProviderSelector({ value, onChange, hasPromotion }: IProviderSel
     )
 }
 
-const { Form, FormItem, useForm } = createForm<ISettings>({ layout: 'settings' })
+const { Form, FormItem, useForm } = createForm<ISettings>()
 
 interface IInnerSettingsProps {
     showFooter?: boolean
@@ -1465,9 +1455,20 @@ function PerActionModelConfig({ settings, hidden }: IPerActionModelConfigProps) 
 
     const apiKey = actionProvider ? utils.getAPIKeyForProvider(actionProvider, settings) : undefined
 
+    const fieldLabel = (text: string) => (
+        <div style={{ flexShrink: 0, padding: '0.25em 0', fontSize: '1.2em', fontWeight: 600 }}>{text}</div>
+    )
+
+    if (hidden) {
+        return null
+    }
+
     return (
-        <SettingsGroup title={t('Per-Action Model')} hidden={hidden}>
-            <SettingsRow label={t('Select an action to configure its model')}>
+        <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid rgba(128,128,128,0.2)' }}>
+            <FormControl
+                label={fieldLabel(t('Per-Action Model'))}
+                caption={t('Select an action to configure its model')}
+            >
                 <Select
                     size='compact'
                     searchable={false}
@@ -1479,15 +1480,15 @@ function PerActionModelConfig({ settings, hidden }: IPerActionModelConfigProps) 
                     }}
                     options={actionOptions}
                 />
-            </SettingsRow>
+            </FormControl>
             {selectedAction && (
                 <>
-                    <SettingsRow
-                        label={t('Use custom model for this action')}
-                        compact
+                    <FormControl
+                        label={fieldLabel(t('Use custom model for this action'))}
                         caption={!useCustomModel ? t('Using global settings') : undefined}
                     >
                         <Checkbox
+                            checkmarkType='toggle_round'
                             checked={useCustomModel}
                             onChange={(e) => {
                                 const checked = (e.target as HTMLInputElement).checked
@@ -1495,10 +1496,10 @@ function PerActionModelConfig({ settings, hidden }: IPerActionModelConfigProps) 
                                 handleSave(actionProvider, actionModel, checked)
                             }}
                         />
-                    </SettingsRow>
+                    </FormControl>
                     {useCustomModel && (
                         <>
-                            <SettingsRow label={t('Action Provider')}>
+                            <FormControl label={fieldLabel(t('Action Provider'))}>
                                 <ProviderSelector
                                     value={actionProvider}
                                     onChange={(provider) => {
@@ -1507,8 +1508,8 @@ function PerActionModelConfig({ settings, hidden }: IPerActionModelConfigProps) 
                                         handleSave(provider, '', true)
                                     }}
                                 />
-                            </SettingsRow>
-                            <SettingsRow label={t('Action Model')} inlineLabel>
+                            </FormControl>
+                            <FormControl label={fieldLabel(t('Action Model'))}>
                                 <APIModelSelector
                                     currentProvider={actionProvider || settings.provider}
                                     provider={actionProvider || settings.provider}
@@ -1525,9 +1526,9 @@ function PerActionModelConfig({ settings, hidden }: IPerActionModelConfigProps) 
                                         }
                                     }}
                                 />
-                            </SettingsRow>
+                            </FormControl>
                             {isCustomModelName && (
-                                <SettingsRow label={t('Custom Model Name')}>
+                                <FormControl label={fieldLabel(t('Custom Model Name'))}>
                                     <Input
                                         size='compact'
                                         placeholder='e.g. claude-sonnet-4-20250514'
@@ -1540,12 +1541,13 @@ function PerActionModelConfig({ settings, hidden }: IPerActionModelConfigProps) 
                                             handleSave(actionProvider, actionModel, true)
                                         }}
                                     />
-                                </SettingsRow>
+                                </FormControl>
                             )}
                             {actionProvider === 'Claude' && (
                                 <>
-                                    <SettingsRow label={t('Enable Extended Thinking')} compact>
+                                    <FormControl label={fieldLabel(t('Enable Extended Thinking'))}>
                                         <Checkbox
+                                            checkmarkType='toggle_round'
                                             checked={actionThinking}
                                             onChange={(e) => {
                                                 const checked = (e.target as HTMLInputElement).checked
@@ -1559,9 +1561,9 @@ function PerActionModelConfig({ settings, hidden }: IPerActionModelConfigProps) 
                                                 )
                                             }}
                                         />
-                                    </SettingsRow>
+                                    </FormControl>
                                     {actionThinking && (
-                                        <SettingsRow label={t('Thinking Level')}>
+                                        <FormControl label={fieldLabel(t('Thinking Level'))}>
                                             <ThinkingLevelSelector
                                                 value={actionThinkingLevel}
                                                 onChange={(level) => {
@@ -1569,7 +1571,7 @@ function PerActionModelConfig({ settings, hidden }: IPerActionModelConfigProps) 
                                                     handleSave(actionProvider, actionModel, true, actionThinking, level)
                                                 }}
                                             />
-                                        </SettingsRow>
+                                        </FormControl>
                                     )}
                                 </>
                             )}
@@ -1577,7 +1579,7 @@ function PerActionModelConfig({ settings, hidden }: IPerActionModelConfigProps) 
                     )}
                 </>
             )}
-        </SettingsGroup>
+        </div>
     )
 }
 
@@ -2040,10 +2042,8 @@ export function InnerSettings({
 
     const headerOffset = navHeight ? Math.ceil(navHeight) : 127
 
-    // The save button floats at the bottom right. On desktop it sits outside the scrolling part, below.
     const actions = (
         <div
-            className={settingsRowStyles.actions}
             style={{
                 position: isExtensionOptions ? 'static' : 'fixed',
                 flexShrink: 0,
@@ -2172,7 +2172,7 @@ export function InnerSettings({
                     onChange={({ activeKey }) => {
                         setActiveTab(activeKey as string)
                     }}
-                    fill='intrinsic'
+                    fill='fixed'
                     renderAll
                 >
                     <Tab
@@ -2305,43 +2305,10 @@ export function InnerSettings({
                     onValuesChange={onChange}
                 >
                     <div>
-                        <SettingsGroup title={t('Appearance')} hidden={activeTab !== 'general'}>
+                        <div style={{ display: activeTab === 'general' ? 'block' : 'none' }}>
                             <FormItem name='i18n' label={t('i18n')}>
                                 <Ii18nSelector onBlur={onBlur} />
                             </FormItem>
-                            <FormItem name='themeType' label={t('Theme')}>
-                                <ThemeTypeSelector onBlur={onBlur} />
-                            </FormItem>
-                            <FormItem
-                                compact
-                                name='fontSize'
-                                label={t('Font size')}
-                                caption={t('Controls the font size of the input box and the translation text.')}
-                            >
-                                <NumberInput
-                                    size='compact'
-                                    min={8}
-                                    max={40}
-                                    step={1}
-                                    overrides={{ Root: { style: { width: '104px' } } }}
-                                />
-                            </FormItem>
-                            <FormItem
-                                compact
-                                name='uiFontSize'
-                                label={t('UI font size')}
-                                caption={t('Controls the font size of the app interface (toolbar, menus, labels).')}
-                            >
-                                <NumberInput
-                                    size='compact'
-                                    min={8}
-                                    max={24}
-                                    step={1}
-                                    overrides={{ Root: { style: { width: '104px' } } }}
-                                />
-                            </FormItem>
-                        </SettingsGroup>
-                        <SettingsGroup title={t('Translation provider')} hidden={activeTab !== 'general'}>
                             <FormItem
                                 name='provider'
                                 label={
@@ -2409,7 +2376,6 @@ export function InnerSettings({
                                     <DurationPicker size='compact' />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='ollamaAPIModel'
                                     label={t('API Model')}
                                     required={values.provider === 'Ollama'}
@@ -2480,7 +2446,6 @@ export function InnerSettings({
                                     <Input type='password' size='compact' onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='groqAPIModel'
                                     label={t('API Model')}
                                     required={values.provider === 'Groq'}
@@ -2549,7 +2514,6 @@ export function InnerSettings({
                                     <Input type='password' size='compact' onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='claudeAPIModel'
                                     label={t('API Model')}
                                     required={values.provider === 'Claude'}
@@ -2576,7 +2540,7 @@ export function InnerSettings({
                                         <Input autoComplete='off' size='compact' />
                                     </FormItem>
                                 </div>
-                                <FormItem compact name='claudeThinking' label={t('Enable Extended Thinking')}>
+                                <FormItem name='claudeThinking' label={t('Enable Extended Thinking')}>
                                     <MyCheckbox onBlur={onBlur} />
                                 </FormItem>
                                 <div
@@ -2639,7 +2603,6 @@ export function InnerSettings({
                                     <Input type='password' size='compact' onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='geminiAPIModel'
                                     label={t('API Model')}
                                     required={values.provider === 'Gemini'}
@@ -2679,7 +2642,6 @@ export function InnerSettings({
                                     <Input type='password' size='compact' onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='cohereAPIModel'
                                     label={t('API Model')}
                                     required={values.provider === 'Cohere'}
@@ -2719,7 +2681,6 @@ export function InnerSettings({
                                     <Input type='password' size='compact' onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='deepSeekAPIModel'
                                     label={t('API Model')}
                                     required={values.provider === 'DeepSeek'}
@@ -2807,7 +2768,6 @@ export function InnerSettings({
                                     <Input type='password' size='compact' name='apiKey' onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    compact
                                     name='noModelsAPISupport'
                                     label={t('No models API support')}
                                     caption={t(
@@ -2817,7 +2777,6 @@ export function InnerSettings({
                                     <MyCheckbox onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='apiModel'
                                     label={t('API Model')}
                                     required={values.provider === 'OpenAI'}
@@ -2882,7 +2841,6 @@ export function InnerSettings({
                                     <Input type='password' size='compact' onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='azureAPIModel'
                                     label={t('API Model')}
                                     required={values.provider === 'Azure'}
@@ -2908,12 +2866,7 @@ export function InnerSettings({
                                 >
                                     <Input size='compact' />
                                 </FormItem>
-                                <FormItem
-                                    compact
-                                    name='azMaxWords'
-                                    label='Max Tokens'
-                                    required={values.provider === 'Azure'}
-                                >
+                                <FormItem name='azMaxWords' label='Max Tokens' required={values.provider === 'Azure'}>
                                     <NumberInput size='compact' />
                                 </FormItem>
                             </div>
@@ -2923,7 +2876,6 @@ export function InnerSettings({
                                 }}
                             >
                                 <FormItem
-                                    inlineLabel
                                     name='chatgptModel'
                                     label={t('API Model')}
                                     required={values.provider === 'ChatGPT'}
@@ -2973,7 +2925,6 @@ export function InnerSettings({
                                     <Input type='password' size='compact' onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='miniMaxAPIModel'
                                     label={t('API Model')}
                                     required={values.provider === 'MiniMax'}
@@ -3022,7 +2973,6 @@ export function InnerSettings({
                                     <Input type='password' size='compact' onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='moonshotAPIModel'
                                     label={t('API Model')}
                                     required={values.provider === 'Moonshot'}
@@ -3062,7 +3012,6 @@ export function InnerSettings({
                                     <Input type='password' size='compact' onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='cerebrasAPIModel'
                                     label={t('API Model')}
                                     required={values.provider === 'Cerebras'}
@@ -3102,7 +3051,6 @@ export function InnerSettings({
                                     <Input type='password' size='compact' onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='teamoRouterAPIModel'
                                     label={t('API Model')}
                                     required={values.provider === 'TeamoRouter'}
@@ -3142,7 +3090,6 @@ export function InnerSettings({
                                     <Input type='password' size='compact' onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='openRouterAPIModel'
                                     label={t('API Model')}
                                     required={values.provider === 'OpenRouter'}
@@ -3177,7 +3124,6 @@ export function InnerSettings({
                                     <Input type='password' size='compact' onBlur={onBlur} />
                                 </FormItem>
                                 <FormItem
-                                    inlineLabel
                                     name='liteLLMAPIModel'
                                     label={t('API Model')}
                                     required={values.provider === 'LiteLLM'}
@@ -3192,7 +3138,6 @@ export function InnerSettings({
                             </div>
                             {!isMiniMaxM4 && (
                                 <FormItem
-                                    compact
                                     name='thinkingEnabled'
                                     label={t('Enable Thinking')}
                                     caption={t(
@@ -3202,28 +3147,42 @@ export function InnerSettings({
                                     <MyCheckbox onBlur={onBlur} />
                                 </FormItem>
                             )}
-                        </SettingsGroup>
-                        <SettingsGroup title={t('Translation preferences')} hidden={activeTab !== 'general'}>
                             <FormItem name='defaultTranslateMode' label={t('Default Action')}>
                                 <TranslateModeSelector onBlur={onBlur} />
                             </FormItem>
                             <FormItem name='defaultTargetLanguage' label={t('Default target language')}>
                                 <LanguageSelector onBlur={onBlur} />
                             </FormItem>
+                            <FormItem name='themeType' label={t('Theme')}>
+                                <ThemeTypeSelector onBlur={onBlur} />
+                            </FormItem>
+                            <FormItem
+                                name='fontSize'
+                                label={t('Font size')}
+                                caption={t('Controls the font size of the input box and the translation text.')}
+                            >
+                                <NumberInput size='compact' min={8} max={40} step={1} />
+                            </FormItem>
+                            <FormItem
+                                name='uiFontSize'
+                                label={t('UI font size')}
+                                caption={t('Controls the font size of the app interface (toolbar, menus, labels).')}
+                            >
+                                <NumberInput size='compact' min={8} max={24} step={1} />
+                            </FormItem>
                             <FormItem name='languageDetectionEngine' label={t('Language detection engine')}>
                                 <LanguageDetectionEngineSelector onBlur={onBlur} />
                             </FormItem>
-                            <FormItem compact name='alwaysShowIcons' label={t('Show icon when text is selected')}>
+                            <FormItem name='alwaysShowIcons' label={t('Show icon when text is selected')}>
                                 <MyCheckbox onBlur={onBlur} />
                             </FormItem>
-                            <FormItem compact name='autoTranslate' label={t('Auto Translate')}>
+                            <FormItem name='autoTranslate' label={t('Auto Translate')}>
                                 <AutoTranslateCheckbox onBlur={onBlur} />
                             </FormItem>
-                            <FormItem compact name='selectInputElementsText' label={t('Word selection in input')}>
+                            <FormItem name='selectInputElementsText' label={t('Word selection in input')}>
                                 <SelectInputElementsCheckbox onBlur={onBlur} />
                             </FormItem>
                             <FormItem
-                                compact
                                 name='useCompactLookup'
                                 label={t('Compact inline lookup mode')}
                                 caption={t(
@@ -3232,18 +3191,18 @@ export function InnerSettings({
                             >
                                 <UseCompactLookupCheckbox onBlur={onBlur} />
                             </FormItem>
-                        </SettingsGroup>
-                        <PerActionModelConfig settings={values} hidden={activeTab !== 'general'} />
-                        <SettingsGroup hidden={activeTab !== 'tts'}>
+                            <PerActionModelConfig settings={values} hidden={activeTab !== 'general'} />
+                        </div>
+                        <div style={{ display: activeTab === 'tts' ? 'block' : 'none' }}>
                             <FormItem name='tts' noStyle>
                                 <TTSVoicesSettings onBlur={onBlur} />
                             </FormItem>
-                        </SettingsGroup>
-                        <SettingsGroup hidden={activeTab !== 'shortcuts'}>
+                        </div>
+                        <div style={{ display: activeTab === 'shortcuts' ? 'block' : 'none' }}>
                             <FormItem name='hotkey' label={t('Hotkey')}>
                                 <HotkeyRecorder onBlur={onBlur} testId='hotkey-recorder' />
                             </FormItem>
-                        </SettingsGroup>
+                        </div>
                     </div>
                     {!hasInnerScroller && actions}
                 </Form>

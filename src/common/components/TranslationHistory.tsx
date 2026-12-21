@@ -47,16 +47,11 @@ const useStyles = createUseStyles({
         paddingRight: '4px',
     },
     historyItem: {
-        'borderRadius': '14px',
-        'padding': '14px 18px',
-        'display': 'flex',
-        'flexDirection': 'column',
-        'gap': '10px',
-        'transition': 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
-        '&:hover': {
-            transform: 'translateY(-1px)',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-        },
+        borderRadius: '12px',
+        padding: '12px 16px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '10px',
     },
     historyMeta: {
         display: 'flex',
@@ -73,11 +68,10 @@ const useStyles = createUseStyles({
         gap: '4px',
     },
     historyTextLabel: {
-        fontSize: '10px',
+        fontSize: '11px',
         textTransform: 'uppercase',
-        letterSpacing: '0.1em',
+        letterSpacing: '0.08em',
         fontWeight: 600,
-        opacity: 0.7,
     },
     historyTextBlock: {
         fontSize: '14px',
@@ -99,8 +93,7 @@ const useStyles = createUseStyles({
     empty: {
         fontSize: '14px',
         textAlign: 'center',
-        padding: '48px 0',
-        opacity: 0.6,
+        padding: '32px 0',
     },
     windowRoot: {
         display: 'flex',

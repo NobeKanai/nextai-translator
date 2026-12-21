@@ -1,26 +1,17 @@
 .formItem {
-    margin-bottom: 14px;
+    margin-bottom: 10px;
 }
 
 .formItem:last-child {
     margin-bottom: 0;
 }
 
-.settingsField {
-    min-width: 0;
-}
-
 .error {
-    color: #dc2626;
+    color: red;
     font-size: 12px;
-    margin-top: 6px;
-    line-height: 1.4;
 }
 
 .help {
-    color: #ea580c;
+    color: orangered;
     font-size: 12px;
-    margin-top: 6px;
-    opacity: 0.8;
-    line-height: 1.4;
 }

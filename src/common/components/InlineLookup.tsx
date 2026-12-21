@@ -20,19 +20,20 @@ const useStyles = createUseStyles({
         'minWidth': '180px',
         'maxWidth': '500px',
         'background': props.theme.colors.backgroundPrimary,
-        'transition': 'background 0.3s ease',
         '&::-webkit-scrollbar': {
             display: 'none',
         },
     }),
     'resultArea': (props: IThemedStyleProps) => ({
-        'padding': '14px 16px',
+        'padding': '12px 16px',
         'maxHeight': '340px',
         'overflowY': 'auto',
         'color': props.themeType === 'dark' ? props.theme.colors.contentSecondary : props.theme.colors.contentPrimary,
         'fontSize': '14px',
         'lineHeight': '1.6',
-        'letterSpacing': '-0.01em',
+        '-ms-user-select': 'text',
+        '-webkit-user-select': 'text',
+        'user-select': 'text',
         '& *': {
             '-ms-user-select': 'text',
             '-webkit-user-select': 'text',
@@ -43,7 +44,7 @@ const useStyles = createUseStyles({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '20px 0',
+        padding: '16px 0',
         color: props.theme.colors.contentTertiary,
     }),
     'header': (props: IThemedStyleProps) => ({
@@ -52,51 +53,39 @@ const useStyles = createUseStyles({
         justifyContent: 'space-between',
         cursor: 'move',
         touchAction: 'none',
-        padding: '6px 12px 4px 12px',
-        borderBottom: `1px solid ${props.themeType === 'dark' ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)'}`,
+        padding: '8px 16px 4px 16px',
+        borderBottom: `1px solid ${props.theme.colors.borderTransparent}`,
     }),
     'actions': {
         display: 'flex',
-        gap: '4px',
+        gap: '8px',
     },
     'actionButton': (props: IThemedStyleProps) => ({
         'display': 'flex',
         'alignItems': 'center',
         'justifyContent': 'center',
-        'padding': '4px',
-        'borderRadius': '6px',
+        'padding': '2px',
         'cursor': 'pointer',
-        'opacity': 0.6,
         'color': props.theme.colors.contentSecondary,
-        'transition': 'all 0.15s ease',
         'border': 'none',
         'background': 'transparent',
-        '&[aria-pressed="true"], &:focus-visible': {
-            opacity: 1,
-        },
         '&:hover': {
-            opacity: 1,
-            background: props.themeType === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
-            transform: 'scale(1.08)',
-        },
-        '&:active': {
-            transform: 'scale(0.92)',
+            color: props.theme.colors.contentPrimary,
         },
     }),
     'caret': {
-        marginLeft: '4px',
-        borderRight: '0.2em solid #888',
-        animation: '$caret 600ms ease-in-out infinite',
+        marginInlineStart: '4px',
+        borderInlineEnd: '0.2em solid #777',
+        animation: '$caret 500ms steps(44) infinite',
     },
     '@keyframes caret': {
-        '0%, 100%': { borderColor: '#888' },
         '50%': { borderColor: 'transparent' },
     },
-    'errorMessage': (props: IThemedStyleProps) => ({
-        color: props.themeType === 'dark' ? '#fca5a5' : '#dc2626',
+    'errorMessage': {
+        color: 'red',
         fontSize: '13px',
         wordBreak: 'break-word',
-    }),
+    },
 })
 
 export interface InlineLookupProps {
