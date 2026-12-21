@@ -13,8 +13,6 @@ vi.mock('webextension-polyfill', () => ({
     },
 }))
 
-vi.mock('@/tauri/bindings', () => ({ commands: {}, events: {} }))
-
 const { getSettings } = await import('./utils')
 
 describe('default OpenAI model (#1963)', () => {

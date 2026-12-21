@@ -16,10 +16,7 @@ import { Action } from '../internal-services/db'
 import { Modal, ModalBody, ModalButton, ModalFooter, ModalHeader } from 'baseui-sd/modal'
 import { ActionForm } from './ActionForm'
 import { IconType } from 'react-icons'
-import { isDesktopApp } from '../utils'
 import { MdArrowDownward, MdArrowUpward } from 'react-icons/md'
-import { useSettings } from '../hooks/useSettings'
-import { emit } from '@tauri-apps/api/event'
 
 const useStyles = createUseStyles({
     root: () => ({
@@ -27,20 +24,20 @@ const useStyles = createUseStyles({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: isDesktopApp() ? '40px 20px 20px 20px' : 0,
+        padding: 0,
         boxSizing: 'border-box',
-        width: isDesktopApp() ? '100%' : '600px',
+        width: '600px',
     }),
     header: (props: IThemedStyleProps) => ({
         width: '100%',
         color: props.theme.colors.contentPrimary,
-        padding: isDesktopApp() ? '40px 24px 20px 24px' : 20,
+        padding: 20,
         boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
-        position: isDesktopApp() ? 'fixed' : 'block',
+        position: 'block',
         backdropFilter: 'blur(20px)',
         WebkitBackdropFilter: 'blur(20px)',
         zIndex: 1,
@@ -68,13 +65,10 @@ const useStyles = createUseStyles({
         'user-select': 'none',
     },
     iconText: (props: IThemedStyleProps) => ({
-        'color': props.themeType === 'dark' ? props.theme.colors.contentSecondary : props.theme.colors.contentPrimary,
-        'fontSize': '14px',
-        'fontWeight': 600,
-        'cursor': 'unset',
-        '@media screen and (max-width: 570px)': {
-            display: props.isDesktopApp ? 'none' : undefined,
-        },
+        color: props.themeType === 'dark' ? props.theme.colors.contentSecondary : props.theme.colors.contentPrimary,
+        fontSize: '14px',
+        fontWeight: 600,
+        cursor: 'unset',
     }),
     operationList: {
         display: 'flex',
@@ -83,7 +77,7 @@ const useStyles = createUseStyles({
         gap: 10,
     },
     actionList: () => ({
-        paddingTop: isDesktopApp() ? 70 : 0,
+        paddingTop: 0,
         width: '100%',
     }),
     actionItem: () => ({
@@ -158,14 +152,9 @@ export function ActionManager({ draggable = true }: IActionManagerProps) {
     const [showActionForm, setShowActionForm] = useState(false)
     const [updatingAction, setUpdatingAction] = useState<Action>()
     const [deletingAction, setDeletingAction] = useState<Action>()
-    const { settings } = useSettings()
 
     const refreshActions = useCallback(() => {
-        if (!isDesktopApp()) {
-            changeRefreshActionsFlag()
-            return
-        }
-        emit('refresh-actions', {})
+        changeRefreshActionsFlag()
     }, [])
 
     return (
@@ -175,13 +164,7 @@ export function ActionManager({ draggable = true }: IActionManagerProps) {
                 width: !draggable ? '800px' : undefined,
             }}
         >
-            <div
-                className={styles.header}
-                data-tauri-drag-region
-                style={{
-                    backgroundColor: settings.enableBackgroundBlur ? 'transparent' : undefined,
-                }}
-            >
+            <div className={styles.header}>
                 <div className={styles.iconContainer}>
                     <img data-tauri-drag-region className={styles.icon} src={icon} />
                     <div className={styles.iconText}>{t('Action Manager')}</div>

@@ -24,26 +24,16 @@ function matches(value: unknown, field: Field): boolean {
 
 const oneOf = (choices: readonly string[]) => (value: unknown) => typeof value === 'string' && choices.includes(value)
 
-const proxyFields: Field = {
-    enabled: 'boolean',
-    protocol: oneOf(['HTTP', 'HTTPS']),
-    server: 'string',
-    port: 'string',
-    basicAuth: { username: 'string', password: 'string' },
-    noProxy: 'string',
-}
-
 const ttsFields: Field = {
     voices: (value) =>
         Array.isArray(value) &&
         value.every((voice) => isRecord(voice) && typeof voice.lang === 'string' && typeof voice.voice === 'string'),
-    provider: oneOf(['LocalTTS', 'WebSpeech', 'EdgeTTS']),
+    provider: oneOf(['WebSpeech']),
     volume: 'number',
     rate: 'number',
 }
 
 const fields = {
-    automaticCheckForUpdates: 'boolean',
     apiKeys: 'string',
     apiURL: 'string',
     apiURLPath: 'string',
@@ -55,8 +45,6 @@ const fields = {
     azureAPIURLPath: 'string',
     azureAPIModel: 'string',
     azMaxWords: 'number',
-    enableMica: 'boolean',
-    enableBackgroundBlur: 'boolean',
     miniMaxGroupID: 'string',
     miniMaxAPIKey: 'string',
     miniMaxAPIModel: 'string',
@@ -72,27 +60,15 @@ const fields = {
     defaultTargetLanguage: 'string',
     alwaysShowIcons: 'boolean',
     hotkey: 'string',
-    displayWindowHotkey: 'string',
-    ocrHotkey: 'string',
-    quickTranslatorHotkey: 'string',
     writingTargetLanguage: 'string',
-    writingHotkey: 'string',
-    writingNewlineHotkey: 'string',
     themeType: oneOf(['light', 'dark', 'followTheSystem']),
     i18n: 'string',
     tts: ttsFields,
-    restorePreviousPosition: 'boolean',
-    runAtStartup: 'boolean',
     selectInputElementsText: 'boolean',
     readSelectedWordsFromInputElementsText: 'boolean',
-    disableCollectingStatistics: 'boolean',
-    allowUsingClipboardWhenSelectedTextNotAvailable: 'boolean',
     pinned: 'boolean',
     autoCollect: 'boolean',
-    hideTheIconInTheDock: 'boolean',
     languageDetectionEngine: oneOf(['google', 'baidu', 'bing', 'local']),
-    autoHideWindowWhenOutOfFocus: 'boolean',
-    proxy: proxyFields,
     customModelName: 'string',
     ollamaAPIURL: 'string',
     ollamaAPIModel: 'string',

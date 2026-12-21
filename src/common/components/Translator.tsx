@@ -10,7 +10,7 @@ import { AiOutlineFileSync } from 'react-icons/ai'
 import { IoSettingsOutline, IoChevronBackOutline, IoChevronForwardOutline } from 'react-icons/io5'
 import { TiArrowBack } from 'react-icons/ti'
 import { TbArrowsExchange, TbCsv } from 'react-icons/tb'
-import { MdOutlineGrade, MdGrade, MdHistory, MdBrowserUpdated } from 'react-icons/md'
+import { MdOutlineGrade, MdGrade, MdHistory } from 'react-icons/md'
 import * as mdIcons from 'react-icons/md'
 import { StatefulTooltip } from 'baseui-sd/tooltip'
 import {
@@ -23,23 +23,13 @@ import {
 } from '../lang'
 import { translate, TranslateMode } from '../translate'
 import { Select, Value, Option } from 'baseui-sd/select'
-import { RxCross2, RxEnter, RxReload, RxStop } from 'react-icons/rx'
+import { RxCross2, RxReload, RxStop } from 'react-icons/rx'
 import { LuStar, LuStarOff } from 'react-icons/lu'
 import { clsx } from 'clsx'
 import { Button } from 'baseui-sd/button'
 import { ErrorBoundary } from 'react-error-boundary'
 import { ErrorFallback } from '../components/ErrorFallback'
-import {
-    defaultAPIURL,
-    exportToCsv,
-    isDesktopApp,
-    isTauri,
-    getAssetUrl,
-    isUserscript,
-    setSettings,
-    isBrowserExtensionContentScript,
-    isMacOS,
-} from '../utils'
+import { defaultAPIURL, exportToCsv, getAssetUrl, setSettings, isBrowserExtensionContentScript } from '../utils'
 import { beginPerfTrace, finishPerfTrace, markPerfOnce } from '../perf'
 import { InnerSettings } from './Settings'
 import { containerID, popupCardInnerContainerId, zIndex } from '../../browser-extension/content_script/consts'
@@ -49,7 +39,6 @@ import { BsTextareaT } from 'react-icons/bs'
 import { FcIdea } from 'react-icons/fc'
 import rocket from '../assets/images/rocket.gif'
 import partyPopper from '../assets/images/party-popper.gif'
-import { listen, type Event, type UnlistenFn } from '@tauri-apps/api/event'
 import IpLocationNotification from '../components/IpLocationNotification'
 import { HighlightInTextarea } from '../highlight-in-textarea'
 import { LRUCache } from 'lru-cache'
@@ -85,8 +74,6 @@ import LogoWithText, { type LogoWithTextRef } from './LogoWithText'
 import Toaster from './Toaster'
 import { PhoneticText } from './PhoneticText'
 import { segmentSpeechText } from '../tts/speech-segments'
-import { readFile } from '@tauri-apps/plugin-fs'
-import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { useDeepCompareCallback } from 'use-deep-compare'
 import { useTranslatorStore, setStoreTranslatedText, setStoreIsTranslating } from '../store'
 import useSWR from 'swr'
@@ -125,8 +112,6 @@ function genLangOptions(langs: [LangCode, string][]): Value {
         ]
     }, [] as Value)
 }
-const EDITOR_HEIGHT_KEY = 'translator_editor_height'
-
 const sourceLangOptions = genLangOptions(sourceLanguages)
 const targetLangOptions = genLangOptions(targetLanguages)
 
@@ -172,39 +157,6 @@ const useStyles = createUseStyles({
         alignItems: 'center',
         gap: '8px',
     },
-    'updateButton': (props: IThemedStyleProps) => ({
-        'height': '24px',
-        'padding': '0 11px',
-        'border': 'none',
-        'borderRadius': '999px',
-        'background': props.themeType === 'dark' ? 'rgba(76, 132, 255, 0.16)' : 'rgba(39, 110, 241, 0.09)',
-        'color': props.themeType === 'dark' ? props.theme.colors.accent200 : props.theme.colors.accent,
-        'cursor': 'pointer',
-        'display': 'flex',
-        'alignItems': 'center',
-        'gap': '5px',
-        'fontFamily': 'inherit',
-        'fontSize': '11px',
-        'fontWeight': 500,
-        'lineHeight': 1,
-        'whiteSpace': 'nowrap',
-        'transition': 'background 160ms ease',
-        '&:hover': {
-            background: props.themeType === 'dark' ? 'rgba(76, 132, 255, 0.24)' : 'rgba(39, 110, 241, 0.14)',
-        },
-        '&:active': {
-            background: props.themeType === 'dark' ? 'rgba(76, 132, 255, 0.3)' : 'rgba(39, 110, 241, 0.18)',
-        },
-        '&:focus-visible': {
-            outline: `2px solid ${props.theme.colors.accent}`,
-            outlineOffset: '2px',
-        },
-    }),
-    'updateVersion': {
-        opacity: 0.65,
-        fontWeight: 400,
-        fontVariantNumeric: 'tabular-nums',
-    },
     'poweredBy': (props: IThemedStyleProps) => ({
         fontSize: '12px',
         color: props.theme.colors.contentTertiary,
@@ -219,61 +171,30 @@ const useStyles = createUseStyles({
         alignItems: 'center',
         gap: '3px',
     },
-    'popupCardHeaderContainer': (props: IThemedStyleProps) =>
-        props.isDesktopApp
-            ? {
-                  'position': 'fixed',
-                  'backdropFilter': 'blur(20px)',
-                  'WebkitBackdropFilter': 'blur(20px)',
-                  'zIndex': 1,
-                  'left': 0,
-                  'top': 0,
-                  'width': '100%',
-                  'boxSizing': 'border-box',
-                  'padding': isMacOS ? '30px 16px 10px' : '10px 16px',
-                  'background': props.themeType === 'dark' ? 'rgba(31, 31, 31, 0.65)' : 'rgba(255, 255, 255, 0.65)',
-                  'display': 'flex',
-                  'flexDirection': 'row',
-                  'flexFlow': 'row nowrap',
-                  'cursor': 'move',
-                  'alignItems': 'center',
-                  'borderBottom': `1px solid ${
-                      props.themeType === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'
-                  }`,
-                  'transition': 'background 0.3s ease',
-                  '-ms-user-select': 'none',
-                  '-webkit-user-select': 'none',
-                  'user-select': 'none',
-              }
-            : {
-                  'display': 'flex',
-                  'flexDirection': 'row',
-                  'cursor': 'move',
-                  'alignItems': 'center',
-                  'padding': '10px 16px',
-                  'borderBottom': `1px solid ${
-                      props.themeType === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'
-                  }`,
-                  'minWidth': '612px',
-                  '-ms-user-select': 'none',
-                  '-webkit-user-select': 'none',
-                  'user-select': 'none',
-              },
+    'popupCardHeaderContainer': (props: IThemedStyleProps) => ({
+        'display': 'flex',
+        'flexDirection': 'row',
+        'cursor': 'move',
+        'alignItems': 'center',
+        'padding': '10px 16px',
+        'borderBottom': `1px solid ${props.themeType === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'}`,
+        'minWidth': '612px',
+        '-ms-user-select': 'none',
+        '-webkit-user-select': 'none',
+        'user-select': 'none',
+    }),
     'paragraph': {
         'margin': '0.5em 0',
         '-ms-user-select': 'text',
         '-webkit-user-select': 'text',
         'user-select': 'text',
     },
-    'popupCardHeaderButtonGroup': (props: IThemedStyleProps) => ({
-        'display': 'flex',
-        'flexDirection': 'row',
-        'alignItems': 'center',
-        'gap': '4px',
-        'marginInlineStart': '10px',
-        '@media screen and (max-width: 460px)': {
-            marginInlineStart: props.isDesktopApp ? '5px' : undefined,
-        },
+    'popupCardHeaderButtonGroup': () => ({
+        display: 'flex',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: '4px',
+        marginInlineStart: '10px',
     }),
     'popupCardHeaderMoreActionsContainer': () => ({
         display: 'flex',
@@ -311,10 +232,6 @@ const useStyles = createUseStyles({
         'alignItems': 'center',
         'padding': props.showLogo ? '5px 10px' : '5px 10px 5px 0px',
         'gap': '10px',
-        '@media screen and (max-width: 460px)': {
-            padding: props.isDesktopApp ? '5px 0' : undefined,
-            gap: props.isDesktopApp ? '5px' : undefined,
-        },
     }),
     'from': (props: IThemedStyleProps) => ({
         display: 'flex',
@@ -344,8 +261,7 @@ const useStyles = createUseStyles({
         fontSize: '12px',
         flexShrink: 0,
     }),
-    'popupCardContentContainer': (props: IThemedStyleProps) => ({
-        paddingTop: props.isDesktopApp ? '52px' : undefined,
+    'popupCardContentContainer': () => ({
         display: 'flex',
         flexDirection: 'column',
     }),
@@ -570,52 +486,6 @@ const useStyles = createUseStyles({
     'flexPlaceHolder': {
         marginInlineEnd: 'auto',
     },
-    'popupCardContentContainerBackgroundBlur': {
-        'height': '100vh',
-        'boxSizing': 'border-box',
-        'overflow': 'auto',
-        'paddingTop': isMacOS ? '82px' : '58px',
-        'paddingBottom': '42px',
-        'scrollbarWidth': 'none',
-        '&::-webkit-scrollbar': {
-            display: 'none',
-        },
-        'mask': 'linear-gradient(180deg, #0000 58px, #000f 72px, #000f calc(100% - 60px), #0000 calc(100% - 40px));',
-    },
-    // Desktop: the window holds still and only the translation scrolls, inside its own panel, so a
-    // scrollbar coming and going never shifts the toolbar and the input sideways (#1992).
-    'desktopContentContainer': {
-        height: '100vh',
-        boxSizing: 'border-box',
-        paddingBottom: '42px',
-        overflowY: 'auto',
-    },
-    'desktopTranslatedPanel': {
-        flex: '1 1 auto',
-        minHeight: '96px',
-        display: 'flex',
-        flexDirection: 'column',
-        margin: '0 18px 12px',
-        // The window's own colour, with no outline: a tinted fill read as a
-        // patch over the background, and a border boxed the translation in.
-        padding: '22px 6px 6px 14px',
-    },
-    'desktopTranslatedBody': {
-        flex: '1 1 auto',
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-    },
-    'desktopTranslatedScroll': {
-        flex: '1 1 auto',
-        minHeight: 0,
-        paddingInlineEnd: '8px',
-        scrollbarGutter: 'stable',
-    },
-    'desktopActionButtons': {
-        flexShrink: 0,
-        paddingInlineEnd: '2px',
-    },
 })
 
 interface IActionStrItem {
@@ -727,59 +597,8 @@ function InnerTranslator(props: IInnerTranslatorProps) {
 
     const [refreshActionsFlag, refreshActions] = useReducer((x: number) => x + 1, 0)
 
-    useEffect(() => {
-        if (!isDesktopApp()) {
-            return
-        }
-        let unlisten: UnlistenFn | undefined
-        listen('refresh-actions', () => {
-            refreshActions()
-        }).then((cb: UnlistenFn) => {
-            unlisten = cb
-        })
-        return () => {
-            unlisten?.()
-        }
-    }, [])
-
     const [showActionManager, setShowActionManager] = useState(false)
     const [isHistoryOpen, setIsHistoryOpen] = useState(false)
-    const [availableUpdate, setAvailableUpdate] = useState<{ version: string } | null>(null)
-
-    useEffect(() => {
-        if (!isTauri()) {
-            return undefined
-        }
-
-        let disposed = false
-        let unlistenUpdateStatus: UnlistenFn | undefined
-
-        listen<{ version: string } | null>('update-status-changed', ({ payload }) => {
-            if (!disposed) {
-                setAvailableUpdate(payload)
-            }
-        }).then((unlisten) => {
-            if (disposed) {
-                unlisten()
-                return
-            }
-            unlistenUpdateStatus = unlisten
-        })
-
-        import('@/tauri/bindings')
-            .then(({ commands }) => commands.getUpdateResult())
-            .then(([hasChecked, result]) => {
-                if (!disposed && hasChecked) {
-                    setAvailableUpdate(result)
-                }
-            })
-            .catch((error) => console.error('Failed to read update status', error))
-
-        return () => {
-            disposed = true
-            unlistenUpdateStatus?.()
-        }
-    }, [])
 
     const [translationFlag, forceTranslate] = useReducer((x: number) => x + 1, 0)
     const translationIDRef = useRef(0)
@@ -851,56 +670,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         editor.spellcheck = false
     }, [props.uuid, showSettings])
 
-    // Keep the height the input box was dragged to with its resize grip across restarts (#1986).
-    useEffect(() => {
-        const editor = editorRef.current
-        if (!editor || !isDesktopApp()) {
-            return undefined
-        }
-        const saved = Number(localStorage.getItem(EDITOR_HEIGHT_KEY))
-        if (saved > 0) {
-            editor.style.height = `${Math.min(saved, Math.round(window.innerHeight * 0.7))}px`
-        }
-        let heightAtPress = 0
-        const onPointerDown = () => {
-            heightAtPress = editor.offsetHeight
-        }
-        const onPointerUp = () => {
-            if (heightAtPress && editor.style.height && editor.offsetHeight !== heightAtPress) {
-                localStorage.setItem(EDITOR_HEIGHT_KEY, String(editor.offsetHeight))
-            }
-            heightAtPress = 0
-        }
-        editor.addEventListener('pointerdown', onPointerDown)
-        window.addEventListener('pointerup', onPointerUp)
-        return () => {
-            editor.removeEventListener('pointerdown', onPointerDown)
-            window.removeEventListener('pointerup', onPointerUp)
-        }
-    }, [])
-
-    useEffect(() => {
-        if (!isTauri()) {
-            return undefined
-        }
-        let unlisten: UnlistenFn | undefined
-        const appWindow = WebviewWindow.getCurrent()
-        appWindow
-            .listen('tauri://focus', () => {
-                const editor = editorRef.current
-                if (!editor) {
-                    return
-                }
-                editor.focus()
-            })
-            .then((cb: UnlistenFn) => {
-                unlisten = cb
-            })
-        return () => {
-            unlisten?.()
-        }
-    }, [])
-
     const [highlightWords, setHighlightWords] = useState<string[]>([])
     const [speakingInputRange, setSpeakingInputRange] = useState<[number, number]>()
 
@@ -946,11 +715,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
 
     const headerRef = useRef<HTMLDivElement>(null)
     const { width: headerWidth = 0 } = useResizeObserver<HTMLDivElement>({ ref: headerRef })
-    // The desktop header is fixed over the content, so the content starts below its full height.
-    const { height: headerOuterHeight = 0 } = useResizeObserver<HTMLDivElement>({
-        ref: headerRef,
-        box: 'border-box',
-    })
 
     const logoWithTextRef = useRef<LogoWithTextRef>(null)
 
@@ -1126,7 +890,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     const styles = useStyles({
         theme,
         themeType,
-        isDesktopApp: isDesktopApp(),
         showLogo,
     })
     const [isLoading, setIsLoading] = useState(false)
@@ -1303,24 +1066,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         isWordModeRef.current = isWordMode
     }, [isWordMode])
     const [errorMessage, setErrorMessage] = useState('')
-    // Emit streaming translation to inline lookup window (desktop only). A request is over once it
-    // has stopped loading, with or without text: one that fails or answers nothing must stop the
-    // popup's spinner too, and the popup shows the error, since the main window is hidden (#1938).
-    const inlineLookupLoadedRef = useRef(false)
-    useEffect(() => {
-        if (!isDesktopApp()) return
-        if (isLoading) {
-            inlineLookupLoadedRef.current = true
-        }
-        const done = !isLoading && (inlineLookupLoadedRef.current || translatedText !== '' || errorMessage !== '')
-        if (done) {
-            // The next request starts fresh: a render between two requests is not an end.
-            inlineLookupLoadedRef.current = false
-        }
-        import('@tauri-apps/api/event').then(({ emitTo }) => {
-            emitTo('inline_lookup', 'translated-text-chunk', { text: translatedText, done, error: errorMessage })
-        })
-    }, [translatedText, isLoading, errorMessage])
     const startLoading = useCallback(() => {
         setIsLoading(true)
     }, [])
@@ -1759,21 +1504,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         [actions, settings.provider, setActivateAction]
     )
 
-    useEffect(() => {
-        if (!isDesktopApp()) {
-            return
-        }
-        let unlistenHistory: UnlistenFn | undefined
-        listen<HistoryItem>('history:restore', ({ payload }) => {
-            handleHistoryRestore(payload)
-        }).then((cb) => {
-            unlistenHistory = cb
-        })
-        return () => {
-            unlistenHistory?.()
-        }
-    }, [handleHistoryRestore])
-
     // ---- Browser-like back/forward navigation ----
     // Drilling into a word's details from the hover card replaces the whole
     // view, so it needs an undo. Every translation view is an entry in a
@@ -2016,77 +1746,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         }
     }, [isOCRProcessing])
 
-    useEffect(() => {
-        if (!isTauri()) {
-            return
-        }
-        let unlisten: (() => void) | undefined = undefined
-        ;(async () => {
-            unlisten = await listen('tauri://file-drop', async (e: Event<string>) => {
-                if (e.payload.length !== 1) {
-                    alert('Only one file can be uploaded at a time.')
-                    return
-                }
-
-                const filePath = e.payload[0]
-
-                if (!filePath) {
-                    return
-                }
-
-                const fileExtension = filePath.split('.').pop()?.toLowerCase() || ''
-                if (!['jpg', 'jpeg', 'png', 'gif'].includes(fileExtension)) {
-                    alert('invalid file type')
-                    return
-                }
-
-                const binaryFile = await readFile(filePath)
-
-                const file = new Blob([binaryFile.buffer], {
-                    type: `image/${fileExtension}`,
-                })
-
-                const fileSize = file.size / 1024 / 1024
-                if (fileSize > 1) {
-                    alert('File size must be less than 1MB')
-                    return
-                }
-
-                setTranslateDeps((v) => {
-                    return {
-                        ...v,
-                        text: '',
-                    }
-                })
-                setIsOCRProcessing(true)
-
-                // Create the worker only after validation and always
-                // terminate it: leaked Tesseract workers keep pumping
-                // messages and pile up listeners, dragging the whole UI.
-                const worker = await createWorker()
-                try {
-                    await worker.loadLanguage('eng+chi_sim+chi_tra+jpn+rus+kor')
-                    await worker.initialize('eng+chi_sim+chi_tra+jpn+rus+kor')
-
-                    const { data } = await worker.recognize(file)
-
-                    if (activateAction) {
-                        const newTranslateDeps = await getTranslateDeps(data.text, activateAction)
-
-                        setTranslateDeps(newTranslateDeps)
-                    }
-                } finally {
-                    setIsOCRProcessing(false)
-                    await worker.terminate()
-                }
-            })
-        })()
-
-        return () => {
-            unlisten?.()
-        }
-    }, [activateAction, getTranslateDeps])
-
     const onDrop = async (acceptedFiles: File[]) => {
         if (acceptedFiles.length !== 1) {
             alert('Only one file can be uploaded at a time.')
@@ -2137,12 +1796,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         try {
             const words = await vocabularyService.listItems()
             await exportToCsv<VocabularyItem>(`nextai-translator-collection-${new Date().valueOf()}`, words)
-            if (isDesktopApp()) {
-                toast(t('CSV file saved on Desktop'), {
-                    duration: 5000,
-                    icon: '👏',
-                })
-            }
         } catch (e) {
             console.error(e)
         }
@@ -2174,33 +1827,11 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         editableTextSpeakingIconRef.current?.click()
     }, [selectedWord, settings.readSelectedWordsFromInputElementsText])
 
-    const enableVocabulary = !isUserscript()
-
     const handleStopGenerating = () => {
         translateControllerRef.current?.abort('stop')
         stopLoading()
         setActionStr('Stopped')
     }
-
-    const handleInsertTranslatedText = useCallback(async () => {
-        if (!translatedText || !isTauri()) {
-            return
-        }
-        try {
-            const { commands } = await import('@/tauri/bindings')
-            await commands.insertTranslationIntoPreviousInput(translatedText)
-            toast(t('Inserted into previous input'), {
-                icon: '✅',
-                duration: 2000,
-            })
-        } catch (error) {
-            console.error(error)
-            toast(t('Failed to insert into previous input'), {
-                icon: '⚠️',
-                duration: 3000,
-            })
-        }
-    }, [t, translatedText])
 
     const handleOpenWordDetails = useCallback(
         async (word: string) => {
@@ -2228,40 +1859,9 @@ function InnerTranslator(props: IInnerTranslatorProps) {
 
     const renderHoverableText = useCallback((text: string) => <HoverableText>{text}</HoverableText>, [])
 
-    // Window-level keyboard shortcut for "Insert into previous input"
-    // — ⇧⌘↩ on macOS, Ctrl+Shift+Enter elsewhere. Mirrors the toolbar button.
-    useEffect(() => {
-        if (!isTauri()) {
-            return
-        }
-        const handler = (e: KeyboardEvent) => {
-            const accel = isMacOS ? e.metaKey : e.ctrlKey
-            if (!accel || !e.shiftKey) {
-                return
-            }
-            if (e.key !== 'Enter') {
-                return
-            }
-            if (!translatedText) {
-                return
-            }
-            e.preventDefault()
-            e.stopPropagation()
-            handleInsertTranslatedText()
-        }
-        document.addEventListener('keydown', handler)
-        return () => {
-            document.removeEventListener('keydown', handler)
-        }
-    }, [translatedText, handleInsertTranslatedText])
-
-    const [isScrolledToTop, setIsScrolledToTop] = useState(false)
     const [isScrolledToBottom, setIsScrolledToBottom] = useState(false)
 
     useEffect(() => {
-        const isOnTop = () => {
-            return document.documentElement.scrollTop === 0
-        }
         const isOnBottom = () => {
             const scrollTop = document.documentElement.scrollTop
 
@@ -2272,11 +1872,9 @@ function InnerTranslator(props: IInnerTranslatorProps) {
             return scrollTop + windowHeight >= documentHeight
         }
 
-        setIsScrolledToTop(isOnTop())
         setIsScrolledToBottom(isOnBottom())
 
         const onScroll = () => {
-            setIsScrolledToTop(isOnTop())
             setIsScrolledToBottom(isOnBottom())
         }
 
@@ -2381,51 +1979,18 @@ function InnerTranslator(props: IInnerTranslatorProps) {
         }
     }, [refetchPromotions])
 
-    useEffect(() => {
-        if (!isTauri()) {
-            return undefined
-        }
-        let unlisten: UnlistenFn | undefined
-        const appWindow = WebviewWindow.getCurrent()
-        appWindow
-            .listen('tauri://focus', () => {
-                refetchPromotions()
-            })
-            .then((cb: UnlistenFn) => {
-                unlisten = cb
-            })
-        return () => {
-            unlisten?.()
-        }
-    }, [refetchPromotions])
-
     const [openaiAPIKeyPromotion, setOpenaiAPIKeyPromotion] = useState<IPromotionItem>()
     const [settingsHeaderPromotion, setSettingsHeaderPromotion] = useState<IPromotionItem>()
 
     useEffect(() => {
         choicePromotionItem(promotions?.openai_api_key).then(setOpenaiAPIKeyPromotion)
         choicePromotionItem(promotions?.settings_header).then(setSettingsHeaderPromotion)
-        if (!isTauri()) {
-            const timer = setInterval(() => {
-                choicePromotionItem(promotions?.openai_api_key).then(setOpenaiAPIKeyPromotion)
-                choicePromotionItem(promotions?.settings_header).then(setSettingsHeaderPromotion)
-            }, 1000 * 60)
-            return () => {
-                clearInterval(timer)
-            }
-        }
-        let unlisten: UnlistenFn | undefined
-        const appWindow = WebviewWindow.getCurrent()
-        appWindow
-            .listen('tauri://focus', () => {
-                choicePromotionItem(promotions?.openai_api_key).then(setOpenaiAPIKeyPromotion)
-                choicePromotionItem(promotions?.settings_header).then(setSettingsHeaderPromotion)
-            })
-            .then((cb: UnlistenFn) => {
-                unlisten = cb
-            })
+        const timer = setInterval(() => {
+            choicePromotionItem(promotions?.openai_api_key).then(setOpenaiAPIKeyPromotion)
+            choicePromotionItem(promotions?.settings_header).then(setSettingsHeaderPromotion)
+        }, 1000 * 60)
         return () => {
-            unlisten?.()
+            clearInterval(timer)
         }
     }, [promotions?.openai_api_key, promotions?.settings_header])
 
@@ -2446,11 +2011,8 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     }, [showSettings])
 
     const getFooterBackgroundColor = useCallback(() => {
-        if (settings.enableBackgroundBlur) {
-            return 'transparent !important'
-        }
         return color(theme.colors.backgroundPrimary).alpha(0.5).string()
-    }, [settings.enableBackgroundBlur, theme.colors.backgroundPrimary])
+    }, [theme.colors.backgroundPrimary])
 
     return (
         <div
@@ -2460,9 +2022,8 @@ function InnerTranslator(props: IInnerTranslatorProps) {
             ref={containerRef}
             style={{
                 minHeight: vocabularyType !== 'hide' ? '600px' : undefined,
-                background: isDesktopApp() ? 'transparent' : theme.colors.backgroundPrimary,
-                // On desktop the content container keeps the footer's room itself.
-                paddingBottom: showSettings || settings.enableBackgroundBlur || isDesktopApp() ? '0px' : '42px',
+                background: theme.colors.backgroundPrimary,
+                paddingBottom: showSettings ? '0px' : '42px',
                 fontSize: settings.uiFontSize,
             }}
         >
@@ -2487,9 +2048,7 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                         className={styles.popupCardHeaderContainer}
                         data-tauri-drag-region
                         style={{
-                            cursor: isDesktopApp() ? 'default' : showLogo ? 'move' : 'default',
-                            boxShadow: isDesktopApp() && !isScrolledToTop ? theme.lighting.shadow600 : undefined,
-                            background: settings.enableBackgroundBlur ? 'transparent' : '',
+                            cursor: showLogo ? 'move' : 'default',
                         }}
                     >
                         {showLogo ? (
@@ -2580,7 +2139,7 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                     <Tooltip
                                         key={action.id}
                                         content={action.mode ? t(action.name) : action.name}
-                                        placement={isDesktopApp() ? 'bottom' : 'top'}
+                                        placement='top'
                                     >
                                         <Button
                                             size='mini'
@@ -2649,12 +2208,7 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                             onItemSelect={async ({ item }) => {
                                                 const actionID = item.id
                                                 if (actionID === '__manager__') {
-                                                    if (isTauri()) {
-                                                        const { commands } = await import('@/tauri/bindings')
-                                                        await commands.showActionManagerWindow()
-                                                    } else {
-                                                        setShowActionManager(true)
-                                                    }
+                                                    setShowActionManager(true)
                                                     return
                                                 }
                                                 setActivateAction(actions?.find((a) => a.id === (actionID as number)))
@@ -2714,18 +2268,7 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                             </div>
                         )}
                     </div>
-                    <div
-                        className={clsx(
-                            styles.popupCardContentContainer,
-                            settings.enableBackgroundBlur && styles.popupCardContentContainerBackgroundBlur,
-                            isDesktopApp() && styles.desktopContentContainer
-                        )}
-                        style={
-                            isDesktopApp() && headerOuterHeight
-                                ? { paddingTop: Math.round(headerOuterHeight) }
-                                : undefined
-                        }
-                    >
+                    <div className={styles.popupCardContentContainer}>
                         {settings?.apiURL === defaultAPIURL && (
                             <div>
                                 <IpLocationNotification showSettings={showSettings} />
@@ -2812,28 +2355,12 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                                                 fontSize: `${settings.fontSize}px !important`,
                                                                 width: '100%',
                                                                 borderRadius: '8px',
-                                                                background: settings.enableBackgroundBlur
-                                                                    ? 'transparent !important'
-                                                                    : undefined,
-                                                                borderWidth: settings.enableBackgroundBlur
-                                                                    ? '1px'
-                                                                    : undefined,
                                                                 borderTopColor: focusBorder,
                                                                 borderRightColor: focusBorder,
                                                                 borderBottomColor: focusBorder,
                                                                 borderLeftColor: focusBorder,
                                                             }
                                                         },
-                                                    },
-                                                    InputContainer: {
-                                                        style: settings.enableBackgroundBlur
-                                                            ? ({ $theme, $isFocused }) => ({
-                                                                  background:
-                                                                      ($isFocused
-                                                                          ? $theme.colors.backgroundSecondary
-                                                                          : $theme.colors.backgroundTertiary) + '80',
-                                                              })
-                                                            : null,
                                                     },
                                                     Input: {
                                                         style: {
@@ -2965,27 +2492,25 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                             )}
                                         </Dropzone>
                                     </Tooltip>
-                                    {enableVocabulary && (
-                                        <StatefulTooltip
-                                            content={
-                                                <Trans
-                                                    i18nKey='words are collected'
-                                                    values={{
-                                                        collectTotal: collectedWordTotal,
-                                                    }}
-                                                />
-                                            }
-                                            showArrow
-                                            placement='top'
+                                    <StatefulTooltip
+                                        content={
+                                            <Trans
+                                                i18nKey='words are collected'
+                                                values={{
+                                                    collectTotal: collectedWordTotal,
+                                                }}
+                                            />
+                                        }
+                                        showArrow
+                                        placement='top'
+                                    >
+                                        <div
+                                            className={styles.actionButton}
+                                            onClick={() => setShowWordbookButtons((e) => !e)}
                                         >
-                                            <div
-                                                className={styles.actionButton}
-                                                onClick={() => setShowWordbookButtons((e) => !e)}
-                                            >
-                                                <AiOutlineFileSync size={18} />
-                                            </div>
-                                        </StatefulTooltip>
-                                    )}
+                                            <AiOutlineFileSync size={18} />
+                                        </div>
+                                    </StatefulTooltip>
                                     {showWordbookButtons && (
                                         <>
                                             <StatefulTooltip content={t('Collection Review')} showArrow placement='top'>
@@ -3073,10 +2598,7 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                         </div>
                         {translateDeps.text !== '' && activateAction?.id === translateDeps.action?.id && (
                             <div
-                                className={clsx(
-                                    styles.popupCardTranslatedContainer,
-                                    isDesktopApp() && styles.desktopTranslatedPanel
-                                )}
+                                className={styles.popupCardTranslatedContainer}
                                 ref={translatedContainerRef}
                                 dir={translatedLanguageDirection}
                             >
@@ -3137,7 +2659,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                     </>
                                 ) : (
                                     <div
-                                        className={clsx(isDesktopApp() && styles.desktopTranslatedBody)}
                                         style={{
                                             width: '100%',
                                         }}
@@ -3145,10 +2666,7 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                         <WordHoverProvider enabled={!isLoading} onOpenDetails={handleOpenWordDetails}>
                                             <div
                                                 ref={translatedContentRef}
-                                                className={clsx(
-                                                    styles.popupCardTranslatedContentContainer,
-                                                    isDesktopApp() && styles.desktopTranslatedScroll
-                                                )}
+                                                className={styles.popupCardTranslatedContentContainer}
                                                 style={{
                                                     fontSize: settings.fontSize,
                                                 }}
@@ -3304,13 +2822,7 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                             </div>
                                         </WordHoverProvider>
                                         {translatedText && (
-                                            <div
-                                                ref={actionButtonsRef}
-                                                className={clsx(
-                                                    styles.actionButtonsContainer,
-                                                    isDesktopApp() && styles.desktopActionButtons
-                                                )}
-                                            >
+                                            <div ref={actionButtonsRef} className={styles.actionButtonsContainer}>
                                                 <div style={{ marginInlineEnd: 'auto' }} />
                                                 {!isLoading && (
                                                     <Tooltip content={t('Retry')} placement='bottom'>
@@ -3365,21 +2877,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                                         </div>
                                                     </Tooltip>
                                                 )}
-                                                {isTauri() && (
-                                                    <Tooltip
-                                                        content={`${t('Insert into previous input')} (${
-                                                            isMacOS ? '⇧⌘↩' : 'Ctrl+Shift+Enter'
-                                                        })`}
-                                                        placement='bottom'
-                                                    >
-                                                        <div
-                                                            className={styles.actionButton}
-                                                            onClick={handleInsertTranslatedText}
-                                                        >
-                                                            <RxEnter size={18} />
-                                                        </div>
-                                                    </Tooltip>
-                                                )}
                                                 <CopyButton text={translatedText} styles={styles}></CopyButton>
                                             </div>
                                         )}
@@ -3412,40 +2909,17 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                             color: theme.colors.contentPrimary,
                                         }}
                                     >
-                                        {isDesktopApp() ? (
-                                            <>
-                                                {t('Go to the')}{' '}
-                                                <a
-                                                    target='_blank'
-                                                    href={
-                                                        settings?.i18n?.toLowerCase().includes('zh')
-                                                            ? 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/kimi-cn.md'
-                                                            : 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/kimi.md'
-                                                    }
-                                                    rel='noreferrer'
-                                                    style={{
-                                                        color: theme.colors.contentSecondary,
-                                                    }}
-                                                >
-                                                    Tutorial
-                                                </a>{' '}
-                                                {t('to get your API Key.')}
-                                            </>
-                                        ) : (
-                                            <>
-                                                <span>{t('Please login to Kimi Web')}: </span>
-                                                <a
-                                                    href='https://kimi.moonshot.cn/'
-                                                    target='_blank'
-                                                    rel='noreferrer'
-                                                    style={{
-                                                        color: theme.colors.contentSecondary,
-                                                    }}
-                                                >
-                                                    Login
-                                                </a>
-                                            </>
-                                        )}
+                                        <span>{t('Please login to Kimi Web')}: </span>
+                                        <a
+                                            href='https://kimi.moonshot.cn/'
+                                            target='_blank'
+                                            rel='noreferrer'
+                                            style={{
+                                                color: theme.colors.contentSecondary,
+                                            }}
+                                        >
+                                            Login
+                                        </a>
                                     </div>
                                 )}
                                 {isNotLogin && settings?.provider === 'ChatGLM' && (
@@ -3455,40 +2929,17 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                             color: theme.colors.contentPrimary,
                                         }}
                                     >
-                                        {isDesktopApp() ? (
-                                            <>
-                                                {t('Go to the')}{' '}
-                                                <a
-                                                    target='_blank'
-                                                    href={
-                                                        settings?.i18n?.toLowerCase().includes('zh')
-                                                            ? 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/chatglm-cn.md'
-                                                            : 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/chatglm.md'
-                                                    }
-                                                    rel='noreferrer'
-                                                    style={{
-                                                        color: theme.colors.contentSecondary,
-                                                    }}
-                                                >
-                                                    Tutorial
-                                                </a>{' '}
-                                                {t('to get your API Key.')}
-                                            </>
-                                        ) : (
-                                            <>
-                                                <span>{t('Please login to ChatGLM Web')}: </span>
-                                                <a
-                                                    href='https://chatglm.cn/'
-                                                    target='_blank'
-                                                    rel='noreferrer'
-                                                    style={{
-                                                        color: theme.colors.contentSecondary,
-                                                    }}
-                                                >
-                                                    Login
-                                                </a>
-                                            </>
-                                        )}
+                                        <span>{t('Please login to ChatGLM Web')}: </span>
+                                        <a
+                                            href='https://chatglm.cn/'
+                                            target='_blank'
+                                            rel='noreferrer'
+                                            style={{
+                                                color: theme.colors.contentSecondary,
+                                            }}
+                                        >
+                                            Login
+                                        </a>
                                     </div>
                                 )}
                             </div>
@@ -3612,28 +3063,6 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                     )}
                     {!showSettings && (
                         <div className={styles.footerActions}>
-                            {availableUpdate && (
-                                <Tooltip
-                                    content={`${t('A new version is available!')} v${availableUpdate.version}`}
-                                    placement='top'
-                                >
-                                    <button
-                                        type='button'
-                                        className={styles.updateButton}
-                                        aria-label={`${t('Update')} v${availableUpdate.version}`}
-                                        onClick={async (event) => {
-                                            event.stopPropagation()
-                                            event.preventDefault()
-                                            const { commands } = await import('@/tauri/bindings')
-                                            await commands.showUpdaterWindow()
-                                        }}
-                                    >
-                                        <MdBrowserUpdated size={12} />
-                                        <span>{t('Update')}</span>
-                                        <span className={styles.updateVersion}>v{availableUpdate.version}</span>
-                                    </button>
-                                </Tooltip>
-                            )}
                             <Tooltip content={t('History')} placement='top'>
                                 <Button
                                     size='mini'
@@ -3643,14 +3072,9 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                                             style: footerIconButtonStyle,
                                         },
                                     }}
-                                    onClick={async (event) => {
+                                    onClick={(event) => {
                                         event.stopPropagation()
                                         event.preventDefault()
-                                        if (isTauri()) {
-                                            const { commands } = await import('@/tauri/bindings')
-                                            await commands.showHistoryWindow()
-                                            return
-                                        }
                                         setIsHistoryOpen(true)
                                     }}
                                 >
@@ -3670,38 +3094,36 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                     )}
                 </div>
             )}
-            {enableVocabulary && (
-                <Modal
-                    isOpen={vocabularyType !== 'hide'}
-                    onClose={() => setVocabularyType('hide')}
-                    closeable
-                    overrides={{
-                        Close: {
-                            style: {
-                                display: 'none',
-                            },
-                        },
-                    }}
-                    size='auto'
-                    autoFocus
-                    animate
-                    role='dialog'
-                >
-                    <Vocabulary
-                        onCancel={() => setVocabularyType('hide')}
-                        onInsert={(content, highlightWords) => {
-                            setEditableText(content)
-                            setHighlightWords(highlightWords)
-                            setSelectedWord('')
-                            setActivateAction(actions?.find((action) => action.mode === 'translate'))
-                            setVocabularyType('hide')
-                        }}
-                        type={vocabularyType as 'vocabulary' | 'article'}
-                    />
-                </Modal>
-            )}
             <Modal
-                isOpen={!isDesktopApp() && showActionManager}
+                isOpen={vocabularyType !== 'hide'}
+                onClose={() => setVocabularyType('hide')}
+                closeable
+                overrides={{
+                    Close: {
+                        style: {
+                            display: 'none',
+                        },
+                    },
+                }}
+                size='auto'
+                autoFocus
+                animate
+                role='dialog'
+            >
+                <Vocabulary
+                    onCancel={() => setVocabularyType('hide')}
+                    onInsert={(content, highlightWords) => {
+                        setEditableText(content)
+                        setHighlightWords(highlightWords)
+                        setSelectedWord('')
+                        setActivateAction(actions?.find((action) => action.mode === 'translate'))
+                        setVocabularyType('hide')
+                    }}
+                    type={vocabularyType as 'vocabulary' | 'article'}
+                />
+            </Modal>
+            <Modal
+                isOpen={showActionManager}
                 onClose={() => {
                     setShowActionManager(false)
                     refreshActions()

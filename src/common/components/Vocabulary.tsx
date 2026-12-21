@@ -18,10 +18,8 @@ import { format } from 'date-fns'
 import { useCollectedWordTotal } from '../hooks/useCollectedWordTotal'
 import { RiPictureInPictureExitLine } from 'react-icons/ri'
 import { Tooltip } from './Tooltip'
-import { isDesktopApp, isTauri } from '../utils'
 import { vocabularyService } from '../services/vocabulary'
 import { VocabularyItem } from '../internal-services/db'
-import { trackEvent } from '@aptabase/tauri'
 import { SpeakerIcon } from './SpeakerIcon'
 import { useSettings } from '../hooks/useSettings'
 import { LangCode, detectLang } from '../lang'
@@ -33,7 +31,7 @@ const useStyles = createUseStyles({
     'container': (props: IThemedStyleProps) => ({
         position: 'relative',
         minWidth: '600px',
-        maxWidth: props.isDesktopApp ? undefined : '800px',
+        maxWidth: '800px',
         minHeight: '480px',
         background: props.theme.colors.backgroundPrimary,
         borderRadius: '16px',
@@ -187,16 +185,8 @@ interface IVocabularyProps {
 }
 
 const Vocabulary = (props: IVocabularyProps) => {
-    useEffect(() => {
-        if (!isTauri()) {
-            return
-        }
-
-        trackEvent('screen_view', { name: 'Vocabulary' })
-    }, [])
-
     const { theme, themeType } = useTheme()
-    const styles = useStyles({ theme, themeType, isDesktopApp: isDesktopApp() })
+    const styles = useStyles({ theme, themeType })
     const { settings } = useSettings()
     const editableTextSpeakingIconRef = useRef<HTMLDivElement>(null)
 

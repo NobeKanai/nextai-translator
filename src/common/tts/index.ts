@@ -1,10 +1,8 @@
 import { DoSpeakOptions, SpeakOptions, TTSProvider } from './types'
 import { getSettings } from '../utils'
-import { isLocalTTSLanguage, speak as localSpeak } from './local-tts'
 import { LangCode } from '../lang'
-import * as utils from '../utils'
 
-export const defaultTTSProvider: TTSProvider = 'LocalTTS'
+export const defaultTTSProvider: TTSProvider = 'WebSpeech'
 
 export const langCode2TTSLang: Partial<Record<LangCode, string>> = {
     'en': 'en-US',
@@ -95,7 +93,6 @@ export async function speak({ text, lang, onFinish, signal }: SpeakOptions) {
 }
 
 export async function doSpeak({
-    provider,
     text,
     lang,
     voice,
@@ -107,26 +104,6 @@ export async function doSpeak({
     onWordBoundary,
 }: DoSpeakOptions) {
     const rate = (rate_ ?? 10) / 10
-
-    // 'EdgeTTS' is treated as 'LocalTTS': the Edge public endpoint no longer
-    // works (getSettings migrates the stored setting; this also covers
-    // callers holding a settings object loaded before the migration).
-    // Languages the local engine cannot speak fall through to the system
-    // voices below instead of the dead Edge service.
-    if (provider === 'LocalTTS' || provider === 'EdgeTTS') {
-        if (utils.isTauri() && isLocalTTSLanguage(lang)) {
-            return localSpeak({
-                text,
-                lang,
-                onFinish,
-                rate,
-                volume: volume ?? 100,
-                signal,
-                onStartSpeaking,
-                onWordBoundary,
-            })
-        }
-    }
 
     const ttsLang = langCode2TTSLang[lang] ?? 'en-US'
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { createUseStyles } from 'react-jss'
 import { Markdown } from './Markdown'
 import { SpinnerIcon } from './SpinnerIcon'
@@ -8,8 +8,6 @@ import { useSettings } from '../hooks/useSettings'
 import { useTranslation } from 'react-i18next'
 import LogoWithText from './LogoWithText'
 import { RxCross2, RxDrawingPin, RxDrawingPinFilled } from 'react-icons/rx'
-import { isDesktopApp } from '../utils'
-import { LogicalSize, PhysicalPosition } from '@tauri-apps/api/dpi'
 
 const useStyles = createUseStyles({
     'container': (props: IThemedStyleProps) => ({
@@ -99,38 +97,6 @@ const useStyles = createUseStyles({
         fontSize: '13px',
         wordBreak: 'break-word',
     }),
-    'resizeHandle': {
-        position: 'absolute',
-        zIndex: 10,
-    },
-    'resizeN': {
-        top: 0,
-        left: 4,
-        right: 4,
-        height: 4,
-        cursor: 'n-resize',
-    },
-    'resizeS': {
-        bottom: 0,
-        left: 4,
-        right: 4,
-        height: 4,
-        cursor: 's-resize',
-    },
-    'resizeE': {
-        top: 4,
-        right: 0,
-        bottom: 4,
-        width: 4,
-        cursor: 'e-resize',
-    },
-    'resizeW': {
-        top: 4,
-        left: 0,
-        bottom: 4,
-        width: 4,
-        cursor: 'w-resize',
-    },
 })
 
 export interface InlineLookupProps {
@@ -156,8 +122,6 @@ export function InlineLookup({
     const { theme, themeType } = useTheme()
     const { settings } = useSettings()
     const styles = useStyles({ theme, themeType })
-    const isDesktop = isDesktopApp()
-    const containerRef = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
         const localization = i18n as unknown as {
@@ -169,87 +133,8 @@ export function InlineLookup({
         }
     }, [i18n, settings.i18n])
 
-    useEffect(() => {
-        if (!isDesktop || !containerRef.current) return
-        const el = containerRef.current
-        const observer = new ResizeObserver(async (entries) => {
-            const { width, height } = entries[0].contentRect
-            try {
-                const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow')
-                const appWindow = WebviewWindow.getCurrent()
-                const w = Math.ceil(width)
-                const h = Math.ceil(height)
-                await appWindow.setSize(new LogicalSize(w, h))
-
-                // Reposition if window bottom passes 5/6 zone
-                const { currentMonitor } = await import('@tauri-apps/api/window')
-                const mon = await currentMonitor()
-                const pos = await appWindow.outerPosition()
-                const scale = await appWindow.scaleFactor()
-                if (!mon) return
-                const mp = mon.position
-                const ms = mon.size
-                const physH = Math.ceil(h * scale)
-                const zone56 = mp.y + (ms.height * 5) / 6
-                if (pos.y + physH > zone56) {
-                    const zone16 = mp.y + ms.height / 6
-                    const newY = Math.max(zone16, pos.y - physH)
-                    await appWindow.setPosition(new PhysicalPosition(pos.x, newY))
-                }
-            } catch {
-                // ignore
-            }
-        })
-        observer.observe(el)
-        return () => observer.disconnect()
-    }, [isDesktop])
-
-    const handleResize = useCallback(
-        async (direction: string) => {
-            if (!isDesktop) return
-            try {
-                const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow')
-                const appWindow = WebviewWindow.getCurrent()
-                await appWindow.startResizeDragging(
-                    direction as
-                        | 'North'
-                        | 'South'
-                        | 'East'
-                        | 'West'
-                        | 'NorthEast'
-                        | 'NorthWest'
-                        | 'SouthEast'
-                        | 'SouthWest'
-                )
-            } catch {
-                // ignore
-            }
-        },
-        [isDesktop]
-    )
-
     return (
-        <div className={styles.container} ref={containerRef}>
-            {isDesktop && (
-                <>
-                    <div
-                        className={`${styles.resizeHandle} ${styles.resizeN}`}
-                        onMouseDown={() => handleResize('North')}
-                    />
-                    <div
-                        className={`${styles.resizeHandle} ${styles.resizeS}`}
-                        onMouseDown={() => handleResize('South')}
-                    />
-                    <div
-                        className={`${styles.resizeHandle} ${styles.resizeE}`}
-                        onMouseDown={() => handleResize('East')}
-                    />
-                    <div
-                        className={`${styles.resizeHandle} ${styles.resizeW}`}
-                        onMouseDown={() => handleResize('West')}
-                    />
-                </>
-            )}
+        <div className={styles.container}>
             <div className={styles.header} data-tauri-drag-region>
                 <LogoWithText
                     iconAction={onExpand ? { label: t('Open full translator'), onClick: onExpand } : undefined}

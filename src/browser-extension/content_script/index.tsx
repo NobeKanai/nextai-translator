@@ -123,7 +123,6 @@ async function showPopupCard(reference: ReferenceElement, text: string, autoFocu
     })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ;(window as any).__IS_OT_BROWSER_EXTENSION_CONTENT_SCRIPT__ = true
-    const isUserscript = utils.isUserscript()
     const JSS = JssProvider
     let isCompact = settings.useCompactLookup ?? false
     // Only this card element, never the host page's <html>.
@@ -184,7 +183,7 @@ async function showPopupCard(reference: ReferenceElement, text: string, autoFocu
                                                 engine={engine}
                                                 autoFocus={autoFocus}
                                                 showSettingsIcon
-                                                defaultShowSettings={isUserscript && !settings.useCompactLookup}
+                                                defaultShowSettings={false}
                                                 showLogo={false}
                                             />
                                         </>

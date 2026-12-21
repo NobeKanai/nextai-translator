@@ -1,7 +1,6 @@
 import { resolveValue, useToaster } from 'react-hot-toast/headless'
 import { createUseStyles } from 'react-jss'
 import clsx from 'clsx'
-import { TTSDownloadNotifier } from './TTSDownloadNotifier'
 
 const useStyles = createUseStyles({
     'rootContainer': {
@@ -84,45 +83,42 @@ export default function Toaster() {
     const styles = useStyles()
 
     return (
-        <>
-            <TTSDownloadNotifier />
-            <div onMouseEnter={startPause} onMouseLeave={endPause} className={styles.rootContainer}>
-                {toasts.map((toast) => {
-                    const offset = calculateOffset(toast, {
-                        reverseOrder: false,
-                        gutter: 8,
-                    })
+        <div onMouseEnter={startPause} onMouseLeave={endPause} className={styles.rootContainer}>
+            {toasts.map((toast) => {
+                const offset = calculateOffset(toast, {
+                    reverseOrder: false,
+                    gutter: 8,
+                })
 
-                    const ref = (el: HTMLDivElement | null) => {
-                        if (el && typeof toast.height !== 'number') {
-                            const height = el.getBoundingClientRect().height
-                            updateHeight(toast.id, height)
-                        }
+                const ref = (el: HTMLDivElement | null) => {
+                    if (el && typeof toast.height !== 'number') {
+                        const height = el.getBoundingClientRect().height
+                        updateHeight(toast.id, height)
                     }
+                }
 
-                    return (
+                return (
+                    <div
+                        key={toast.id}
+                        ref={ref}
+                        {...toast.ariaProps}
+                        className={styles.container}
+                        style={{ transform: `translateY(${offset}px)` }}
+                    >
                         <div
-                            key={toast.id}
-                            ref={ref}
-                            {...toast.ariaProps}
-                            className={styles.container}
-                            style={{ transform: `translateY(${offset}px)` }}
+                            className={clsx(styles.innerContainer, {
+                                [styles.enterAnimation]: toast.visible,
+                                [styles.exitAnimation]: !toast.visible,
+                            })}
                         >
-                            <div
-                                className={clsx(styles.innerContainer, {
-                                    [styles.enterAnimation]: toast.visible,
-                                    [styles.exitAnimation]: !toast.visible,
-                                })}
-                            >
-                                {toast.icon && <div className={styles.icon}>{toast.icon}</div>}
-                                <div className={styles.message} role='status' aria-live='polite'>
-                                    {resolveValue(toast.message, toast)}
-                                </div>
+                            {toast.icon && <div className={styles.icon}>{toast.icon}</div>}
+                            <div className={styles.message} role='status' aria-live='polite'>
+                                {resolveValue(toast.message, toast)}
                             </div>
                         </div>
-                    )
-                })}
-            </div>
-        </>
+                    </div>
+                )
+            })}
+        </div>
     )
 }

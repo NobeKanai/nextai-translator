@@ -139,7 +139,7 @@ describe('WebDAV settings sync', () => {
         const server = createServer()
         const settings = {
             apiKeys: 'test-api-key-汉字',
-            automaticCheckForUpdates: false,
+            autoTranslate: false,
             uiFontSize: 0,
             geminiAPIURL: '',
             actionSettings: {
@@ -291,12 +291,11 @@ describe('WebDAV settings sync', () => {
 
     it('keeps device settings local and removes them from files uploaded by the earlier implementation', async () => {
         const server = createServer()
-        const local = { hotkey: 'Command+T', runAtStartup: false, ollamaAPIURL: 'http://localhost:11434' }
+        const local = { hotkey: 'Command+T', pinned: false, ollamaAPIURL: 'http://localhost:11434' }
         await server.replace({
             fontSize: 18,
-            proxy: { server: 'localhost', basicAuth: { password: 'old' } },
             hotkey: 'Alt+T',
-            runAtStartup: true,
+            pinned: true,
             ollamaAPIURL: 'http://localhost:8000',
         })
         const first = device(server, local)

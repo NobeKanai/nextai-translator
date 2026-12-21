@@ -6,7 +6,7 @@ import { Input } from 'baseui-sd/input'
 import { SegmentedControl } from './SegmentedControl'
 import { useTranslation } from 'react-i18next'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { getBrowser, isTauri } from '../utils'
+import { getBrowser } from '../utils'
 import {
     type ConflictPreference,
     type SettingsChanges,
@@ -45,7 +45,6 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
     const [message, setMessage] = useState<SyncError | SyncConflict | 'synced'>()
     const [permissions, setPermissions] = useState<typeof import('webextension-polyfill')['permissions']>()
     const running = useRef(false)
-    const desktop = isTauri()
     const schedule = saved?.schedule
     const intervalOptions = [
         { id: undefined, label: t('Off') },
@@ -62,11 +61,9 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
     }
 
     useEffect(() => {
-        if (!desktop) {
-            // Resolve the module before the click so the permission prompt can use the browser's user gesture.
-            import('webextension-polyfill').then(({ default: browser }) => setPermissions(() => browser.permissions))
-        }
-    }, [desktop])
+        // Resolve the module before the click so the permission prompt can use the browser's user gesture.
+        import('webextension-polyfill').then(({ default: browser }) => setPermissions(() => browser.permissions))
+    }, [])
 
     const run = async (operation: () => Promise<void>) => {
         if (running.current) return
@@ -84,7 +81,6 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
     }
 
     const updateAlarm = async (minutes?: WebDAVInterval) => {
-        if (desktop) return
         const { default: browser } = await import('webextension-polyfill')
         if (minutes) {
             browser.alarms.create(WEBDAV_ALARM, { periodInMinutes: minutes })
@@ -98,7 +94,7 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
             setEnableInterval(minutes)
             const url = validateWebDAVConnection(connection)
             const origins = [webdavOrigin(url)]
-            if (!desktop && !(await permissions?.request({ origins }).catch(() => false))) {
+            if (!(await permissions?.request({ origins }).catch(() => false))) {
                 throw new SyncError('permission')
             }
             const resolution =
@@ -115,9 +111,7 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
                 ) {
                     throw new SyncError('local-changed')
                 }
-                const platform = desktop
-                    ? (await import('../../tauri/webdav')).desktopWebDAV
-                    : { storage: (await getBrowser()).storage.sync, fetch: window.fetch.bind(window) }
+                const platform = { storage: (await getBrowser()).storage.sync, fetch: window.fetch.bind(window) }
                 const baseline = await syncWebDAV(platform, connection, current, resolution, applySettings)
                 const nextSchedule = minutes
                     ? {
@@ -166,7 +160,7 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
 
     const failure = message instanceof SyncError ? message : saved?.failure
     const inputsDisabled = loading || saved === undefined || Boolean(schedule)
-    const syncDisabled = disabled || saved === undefined || (!desktop && !permissions)
+    const syncDisabled = disabled || saved === undefined || !permissions
 
     const messages: Record<string, string> = {
         'url': t('Enter an HTTPS WebDAV directory URL.'),

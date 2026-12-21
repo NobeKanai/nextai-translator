@@ -2,18 +2,15 @@
 import { createParser } from 'eventsource-parser'
 import { IBrowser, ISettings } from './types'
 import { getUniversalFetch } from './universal-fetch'
-import { v4 as uuidv4 } from 'uuid'
-import { listen, Event, emit } from '@tauri-apps/api/event'
 import { parse as bestEffortJSONParse } from 'best-effort-json-parser'
-import { commands } from '@/tauri/bindings'
 import {
     OPENAI_CHAT_COMPLETIONS_API_PATH,
     OPENAI_PREFERRED_DEFAULT_MODEL,
     OPENAI_RETIRED_DEFAULT_MODEL,
 } from './openai-api-path'
-import { FetchStreamTimings, markPerf, recordPerfServerTimings } from './perf'
+import { markPerf } from './perf'
 import { settingKeys } from './settings-schema'
-import { createAbortError, throwIfAborted } from './abort'
+import { throwIfAborted } from './abort'
 
 // Hotkeys used to be stored as 'ctrl-shift-y'; today they are 'ctrl+shift+y'.
 // Only convert the old separator, otherwise the '-' key in 'ctrl+-' becomes '+'.
@@ -105,13 +102,10 @@ export async function getSettings(): Promise<ISettings> {
         settings.writingTargetLanguage = defaultWritingTargetLanguage
     }
     if (settings.alwaysShowIcons === undefined || settings.alwaysShowIcons === null) {
-        settings.alwaysShowIcons = !isTauri()
+        settings.alwaysShowIcons = true
     }
     if (!settings.i18n) {
         settings.i18n = defaulti18n
-    }
-    if (!settings.disableCollectingStatistics) {
-        settings.disableCollectingStatistics = false
     }
     if (settings.selectInputElementsText === undefined || settings.selectInputElementsText === null) {
         settings.selectInputElementsText = defaultSelectInputElementsText
@@ -125,10 +119,8 @@ export async function getSettings(): Promise<ISettings> {
     if (!settings.themeType) {
         settings.themeType = 'followTheSystem'
     }
-    if (settings.tts?.provider === 'EdgeTTS') {
-        // The Edge TTS public endpoint no longer works, so route users who
-        // had selected it onto the local engine.
-        settings.tts = { ...settings.tts, provider: 'LocalTTS' }
+    if (settings.tts?.provider && settings.tts.provider !== 'WebSpeech') {
+        settings.tts = { ...settings.tts, provider: 'WebSpeech' }
     }
     if (settings.provider === 'Azure') {
         if (!settings.azureAPIKeys) {
@@ -149,31 +141,8 @@ export async function getSettings(): Promise<ISettings> {
             settings.chatgptModel = settings.apiModel
         }
     }
-    if (settings.automaticCheckForUpdates === undefined || settings.automaticCheckForUpdates === null) {
-        settings.automaticCheckForUpdates = true
-    }
-    if (settings.enableBackgroundBlur === undefined || settings.enableBackgroundBlur === null) {
-        if (settings.enableMica !== undefined && settings.enableMica !== null) {
-            settings.enableBackgroundBlur = settings.enableMica
-        } else {
-            settings.enableBackgroundBlur = false
-        }
-    }
     if (!settings.languageDetectionEngine) {
         settings.languageDetectionEngine = 'baidu'
-    }
-    if (!settings.proxy) {
-        settings.proxy = {
-            enabled: false,
-            protocol: 'HTTP',
-            server: '127.0.0.1',
-            port: '1080',
-            basicAuth: {
-                username: '',
-                password: '',
-            },
-            noProxy: 'localhost,127.0.0.1',
-        }
     }
     if (!settings.ollamaAPIURL) {
         settings.ollamaAPIURL = 'http://127.0.0.1:11434'
@@ -214,9 +183,6 @@ export async function getSettings(): Promise<ISettings> {
     if (settings.azMaxWords === undefined || settings.azMaxWords === null) {
         settings.azMaxWords = 1024
     }
-    if (settings.hideTheIconInTheDock === undefined || settings.hideTheIconInTheDock === null) {
-        settings.hideTheIconInTheDock = true
-    }
     if (settings.ollamaModelLifetimeInMemory === undefined || settings.ollamaModelLifetimeInMemory === null) {
         settings.ollamaModelLifetimeInMemory = '5m'
     }
@@ -232,27 +198,7 @@ export async function setSettings(settings: Partial<ISettings>) {
 }
 
 export async function getBrowser(): Promise<IBrowser> {
-    if (isElectron()) {
-        return (await import('./polyfills/electron')).electronBrowser
-    }
-    if (isTauri()) {
-        return (await import('./polyfills/tauri')).tauriBrowser
-    }
-    if (isUserscript()) {
-        return (await import('./polyfills/userscript')).userscriptBrowser
-    }
     return (await import('webextension-polyfill')).default
-}
-
-export const isElectron = () => {
-    return navigator.userAgent.indexOf('Electron') >= 0
-}
-
-export const isTauri = () => {
-    if (typeof window === 'undefined') {
-        return false
-    }
-    return window['__TAURI__' as any] !== undefined
 }
 
 export const isBrowserExtensionOptions = () => {
@@ -267,15 +213,6 @@ export const isBrowserExtensionContentScript = () => {
         return false
     }
     return window['__IS_OT_BROWSER_EXTENSION_CONTENT_SCRIPT__' as any] !== undefined
-}
-
-export const isDesktopApp = () => {
-    return isElectron() || isTauri()
-}
-
-export const isUserscript = () => {
-    // eslint-disable-next-line camelcase
-    return typeof GM_info !== 'undefined'
 }
 
 export const isDarkMode = async () => {
@@ -335,23 +272,13 @@ export async function exportToCsv<T extends Record<string, string | number>>(fil
     filename += '.csv'
     const csvFile = buildCsv(rows)
 
-    if (isDesktopApp()) {
-        const { BaseDirectory, writeTextFile } = await import('@tauri-apps/plugin-fs')
-        try {
-            return await writeTextFile(filename, csvFile, { baseDir: BaseDirectory.Desktop })
-        } catch (e) {
-            console.error(e)
-        }
-    } else {
-        const link = document.createElement('a')
-        if (link.download !== undefined) {
-            link.setAttribute('href', 'data:text/csv;charset=utf-8,' + encodeURIComponent('\ufeff' + csvFile))
-            link.setAttribute('download', filename)
-            // link.style.visibility = 'hidden'
-            document.body.appendChild(link)
-            link.click()
-            document.body.removeChild(link)
-        }
+    const link = document.createElement('a')
+    if (link.download !== undefined) {
+        link.setAttribute('href', 'data:text/csv;charset=utf-8,' + encodeURIComponent('\ufeff' + csvFile))
+        link.setAttribute('download', filename)
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
     }
 }
 
@@ -443,148 +370,6 @@ export async function fetchSSE(input: string, options: FetchSSEOptions) {
 
     markPerf('dispatch')
 
-    if (isTauri()) {
-        const id = uuidv4()
-        let isFirstChunk = true
-        const unlistens: Array<() => void> = []
-        let cleanedUp = false
-        const unlisten = () => {
-            cleanedUp = true
-            unlistens.forEach((cb) => cb())
-            unlistens.length = 0
-        }
-        // listen() registrations resolve asynchronously and can land AFTER
-        // cleanup already ran (fast failures, aborts) - such listeners used
-        // to leak forever, and every leaked listener is iterated on every
-        // stream chunk of every later request, grinding the whole app down
-        // the longer the session runs.
-        const track = (cb: () => void) => {
-            if (cleanedUp) {
-                cb()
-                return
-            }
-            unlistens.push(cb)
-        }
-        return await new Promise<void>((resolve, reject) => {
-            let isAborted = false
-            let isDispatched = false
-            const onAbort = () => {
-                isAborted = true
-                unlisten?.()
-                reject(createAbortError())
-                if (isDispatched) {
-                    emit('abort-fetch-stream', { id })
-                }
-            }
-            signal?.addEventListener('abort', onAbort)
-            track(() => signal?.removeEventListener('abort', onAbort))
-            const statusListener = listen(
-                'fetch-stream-status-code',
-                (event: Event<{ id: string; status: number; timings?: FetchStreamTimings }>) => {
-                    if (isAborted) {
-                        return
-                    }
-                    const payload = event.payload
-                    if (payload.id === id) {
-                        // The Rust side measures what the JS side cannot see:
-                        // client setup (DNS/TCP/TLS) and time to response headers.
-                        if (payload.timings) {
-                            recordPerfServerTimings({
-                                clientMs: payload.timings.clientMs,
-                                headersMs: payload.timings.headersMs,
-                                firstChunkMs: payload.timings.firstChunkMs,
-                            })
-                        }
-                        markPerf('headers')
-                        onStatusCode?.(payload.status)
-                    }
-                }
-            )
-            const chunkListener = listen(
-                'fetch-stream-chunk',
-                (
-                    event: Event<{
-                        id: string
-                        data: string
-                        done: boolean
-                        status: number
-                        timings?: FetchStreamTimings
-                    }>
-                ) => {
-                    if (isAborted) {
-                        return
-                    }
-                    const payload = event.payload
-                    if (payload.id !== id) {
-                        return
-                    }
-                    if (payload.done) {
-                        return
-                    }
-                    if (isFirstChunk) {
-                        isFirstChunk = false
-                        markPerf('first-byte')
-                    }
-                    if (payload.timings) {
-                        recordPerfServerTimings({
-                            clientMs: payload.timings.clientMs,
-                            headersMs: payload.timings.headersMs,
-                            firstChunkMs: payload.timings.firstChunkMs,
-                        })
-                    }
-                    if (payload.status !== 200) {
-                        try {
-                            const data = JSON.parse(payload.data)
-                            onError(data)
-                        } catch (e) {
-                            onError(payload.data)
-                        }
-                        return
-                    }
-                    if (isJSONStream) {
-                        partialJSONParser({ value: payload.data, done: payload.done })
-                        return
-                    }
-                    if (usePartialArrayJSONParser) {
-                        partialArrayJSONParser({ value: payload.data, done: payload.done })
-                    } else {
-                        sseParser.feed(payload.data)
-                    }
-                }
-            )
-
-            // Dispatch only once both listeners are registered. Registration is
-            // an IPC round trip, and a fast provider (a local Ollama, a cached
-            // completion) can answer faster than that - its first chunks were
-            // dropped on the floor, so translations started mid-sentence.
-            // Tracked one by one: if one registration fails, the other still
-            // has to be released.
-            Promise.all([statusListener.then(track), chunkListener.then(track)])
-                .then(() => {
-                    if (isAborted || cleanedUp) {
-                        return
-                    }
-                    isDispatched = true
-                    return commands
-                        .fetchStream(id, input, JSON.stringify(fetchOptions))
-                        .catch((e) => {
-                            reject(e)
-                        })
-                        .finally(() => {
-                            // Aborted requests must clean up their listeners too.
-                            unlisten()
-                            if (!isAborted) {
-                                resolve()
-                            }
-                        })
-                })
-                .catch((e) => {
-                    unlisten()
-                    reject(e)
-                })
-        })
-    }
-
     const resp = await fetcher(input, fetchOptions)
     throwIfAborted(signal)
     markPerf('headers')
@@ -639,9 +424,6 @@ export async function fetchSSE(input: string, options: FetchSSEOptions) {
 }
 
 export function getAssetUrl(asset: string) {
-    if (isUserscript()) {
-        return asset
-    }
     return new URL(asset, import.meta.url).href
 }
 export const isMacOS = navigator.userAgent.includes('Mac OS X')

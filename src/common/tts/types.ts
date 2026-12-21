@@ -9,7 +9,7 @@ export interface SpeakOptions {
     onWordBoundary?: (wordIndex: number) => void
 }
 
-export type TTSProvider = 'LocalTTS' | 'WebSpeech' | 'EdgeTTS'
+export type TTSProvider = 'WebSpeech'
 
 export interface DoSpeakOptions extends SpeakOptions {
     lang: LangCode

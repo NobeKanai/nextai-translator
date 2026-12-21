@@ -16,8 +16,6 @@ import { RxTrash, RxCopy } from 'react-icons/rx'
 import { MdReplay } from 'react-icons/md'
 import color from 'color'
 import toast from 'react-hot-toast/headless'
-import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
-import { isTauri } from '../utils'
 
 interface TranslationHistoryProps {
     isOpen: boolean
@@ -25,7 +23,6 @@ interface TranslationHistoryProps {
     activeActionId?: number
     onClose: () => void
     onRestore: (item: HistoryItem) => void
-    variant?: 'modal' | 'window'
 }
 
 const useStyles = createUseStyles({
@@ -155,13 +152,11 @@ function useActionOptions(actions: Action[], t: (key: string) => string): Option
 }
 
 export function TranslationHistory(props: TranslationHistoryProps) {
-    const { isOpen, onClose, actions, activeActionId, onRestore, variant = 'modal' } = props
-    const isModal = variant !== 'window'
-    const isActive = isModal ? isOpen : true
+    const { isOpen, onClose, actions, activeActionId, onRestore } = props
+    const isActive = isOpen
     const { t } = useTranslation()
     const { theme, themeType } = useTheme()
     const styles = useStyles()
-    const headerRef = useRef<HTMLDivElement>(null)
     const searchInputRef = useRef<HTMLInputElement>(null)
     const [search, setSearch] = useState('')
     const [favoritesOnly, setFavoritesOnly] = useState(false)
@@ -186,47 +181,13 @@ export function TranslationHistory(props: TranslationHistoryProps) {
     }, [isActive])
 
     useEffect(() => {
-        if (!isModal) {
-            return
-        }
         if (isOpen) {
             return
         }
         setSearch('')
         setFavoritesOnly(false)
         setSelectedActionId(ALL_ACTIONS_OPTION_ID)
-    }, [isModal, isOpen])
-
-    useEffect(() => {
-        if (variant !== 'window' || !isTauri()) {
-            return
-        }
-        const headerNode = headerRef.current
-        if (!headerNode) {
-            return
-        }
-        const shouldIgnore = (target: EventTarget | null) => {
-            if (!(target instanceof HTMLElement)) {
-                return false
-            }
-            return target.closest('[data-tauri-drag-ignore="true"]') !== null
-        }
-        const handlePointerDown = (event: PointerEvent) => {
-            if (event.button !== 0 || shouldIgnore(event.target)) {
-                return
-            }
-            event.preventDefault()
-            WebviewWindow.getCurrent()
-                .startDragging()
-                .catch((error) => {
-                    console.error('Failed to drag history window', error)
-                })
-        }
-        headerNode.addEventListener('pointerdown', handlePointerDown)
-        return () => {
-            headerNode.removeEventListener('pointerdown', handlePointerDown)
-        }
-    }, [variant])
+    }, [isOpen])
 
     const historyItems = useLiveQuery(
         () => {
@@ -302,7 +263,7 @@ export function TranslationHistory(props: TranslationHistoryProps) {
     )
 
     const renderControls = (styleOverride?: React.CSSProperties) => (
-        <div className={styles.controls} style={styleOverride} data-tauri-drag-ignore='true'>
+        <div className={styles.controls} style={styleOverride}>
             <Input
                 inputRef={searchInputRef}
                 value={search}
@@ -329,23 +290,9 @@ export function TranslationHistory(props: TranslationHistoryProps) {
     )
 
     const bodyContent = (
-        <div
-            className={styles.body}
-            style={{
-                maxHeight: isModal ? '70vh' : 'none',
-                width: isModal ? 'min(720px, 90vw)' : '100%',
-                flex: isModal ? undefined : 1,
-                margin: isModal ? undefined : '0 auto',
-                maxWidth: isModal ? undefined : '960px',
-            }}
-        >
-            {isModal && isActive ? renderControls() : null}
-            <div
-                className={styles.historyList}
-                style={{
-                    flex: isModal ? undefined : 1,
-                }}
-            >
+        <div className={styles.body}>
+            {isActive ? renderControls() : null}
+            <div className={styles.historyList}>
                 {isActive && historyItems && historyItems.length > 0 ? (
                     historyItems.map((item) => {
                         const matchedAction =
@@ -518,25 +465,7 @@ export function TranslationHistory(props: TranslationHistoryProps) {
                     </div>
                 ) : null}
             </div>
-            <div
-                className={styles.historyActions}
-                style={{
-                    justifyContent: isModal ? 'flex-start' : 'flex-end',
-                    ...(isModal
-                        ? {}
-                        : {
-                              position: 'sticky',
-                              bottom: 0,
-                              padding: '12px 0',
-                              background: color(theme.colors.backgroundPrimary)
-                                  .alpha(themeType === 'dark' ? 0.92 : 0.94)
-                                  .string(),
-                              backdropFilter: 'blur(10px)',
-                              WebkitBackdropFilter: 'blur(10px)',
-                              borderTop: `1px solid ${theme.colors.borderTransparent}`,
-                          }),
-                }}
-            >
+            <div className={styles.historyActions} style={{ justifyContent: 'flex-start' }}>
                 <Button size='compact' kind='tertiary' onClick={onClose}>
                     {t('Close')}
                 </Button>
@@ -546,67 +475,6 @@ export function TranslationHistory(props: TranslationHistoryProps) {
             </div>
         </div>
     )
-
-    if (!isModal) {
-        return (
-            <div
-                className={styles.windowRoot}
-                style={{
-                    background: theme.colors.backgroundPrimary,
-                    color: theme.colors.contentPrimary,
-                }}
-            >
-                <div
-                    ref={headerRef}
-                    className={styles.windowHeader}
-                    style={{
-                        position: 'fixed',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        zIndex: 999,
-                        borderBottom: `1px solid ${theme.colors.borderTransparent}`,
-                        background:
-                            themeType === 'dark'
-                                ? color(theme.colors.backgroundPrimary).alpha(0.92).string()
-                                : color(theme.colors.backgroundPrimary).alpha(0.94).string(),
-                        backdropFilter: 'blur(10px)',
-                    }}
-                    data-tauri-drag-region
-                >
-                    <div className={styles.windowTitleGroup}>
-                        <div
-                            style={{
-                                fontSize: '18px',
-                                fontWeight: 600,
-                            }}
-                        >
-                            {headerTitle}
-                        </div>
-                        <div
-                            style={{
-                                fontSize: '12px',
-                                color: theme.colors.contentSecondary,
-                            }}
-                        >
-                            {t('Browse, search, and restore translation entries.')}
-                        </div>
-                    </div>
-                    {!isModal && renderControls({ width: '100%' })}
-                </div>
-                <div
-                    className={styles.windowBody}
-                    style={{
-                        background: theme.colors.backgroundPrimary,
-                        overflowY: 'auto',
-                        paddingTop: 170,
-                    }}
-                >
-                    {bodyContent}
-                </div>
-            </div>
-        )
-    }
 
     return (
         <Modal

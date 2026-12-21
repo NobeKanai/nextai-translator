@@ -12,8 +12,6 @@ interface ISync {
 }
 
 interface IStorage {
-    // local exists in the real extension storage but is not implemented by
-    // the Tauri/Electron/userscript polyfills
     local?: ISync
     sync: ISync
 }
@@ -45,16 +43,12 @@ export type ThemeType = BaseThemeType | 'followTheSystem'
 export interface IThemedStyleProps {
     theme: Theme
     themeType: BaseThemeType
-    isDesktopApp?: boolean
     showLogo?: boolean
 }
 
 export type LanguageDetectionEngine = 'google' | 'baidu' | 'bing' | 'local'
 
-export type ProxyProtocol = 'HTTP' | 'HTTPS'
-
 export interface ISettings {
-    automaticCheckForUpdates: boolean
     apiKeys: string
     apiURL: string
     apiURLPath: string
@@ -66,8 +60,6 @@ export interface ISettings {
     azureAPIURLPath: string
     azureAPIModel: string
     azMaxWords: number
-    enableBackgroundBlur: boolean
-    enableMica: boolean // deprecated, please use enableBackgroundBlur
     miniMaxGroupID: string
     miniMaxAPIKey: string
     miniMaxAPIModel: string
@@ -85,12 +77,7 @@ export interface ISettings {
     defaultTargetLanguage: string
     alwaysShowIcons: boolean
     hotkey?: string
-    displayWindowHotkey?: string
-    ocrHotkey?: string
-    quickTranslatorHotkey?: string
     writingTargetLanguage: string
-    writingHotkey?: string
-    writingNewlineHotkey?: string
     themeType?: ThemeType
     i18n?: string
     tts?: {
@@ -102,28 +89,11 @@ export interface ISettings {
         volume?: number
         rate?: number
     }
-    restorePreviousPosition?: boolean
     selectInputElementsText?: boolean
     readSelectedWordsFromInputElementsText?: boolean
-    runAtStartup?: boolean
-    disableCollectingStatistics?: boolean
-    allowUsingClipboardWhenSelectedTextNotAvailable?: boolean
     pinned?: boolean
     autoCollect?: boolean
-    hideTheIconInTheDock?: boolean
     languageDetectionEngine?: LanguageDetectionEngine
-    autoHideWindowWhenOutOfFocus?: boolean
-    proxy?: {
-        enabled?: boolean
-        protocol?: ProxyProtocol
-        server?: string
-        port?: string
-        basicAuth?: {
-            username?: string
-            password?: string
-        }
-        noProxy?: string
-    }
     customModelName?: string
     ollamaAPIURL: string
     ollamaAPIModel: string

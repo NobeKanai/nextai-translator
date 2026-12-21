@@ -1,7 +1,4 @@
 import { backgroundVocabularyService } from '../background/services/vocabulary'
-import { IVocabularyInternalService, vocabularyInternalService } from '../internal-services/vocabulary'
-import { isDesktopApp } from '../utils'
+import { IVocabularyInternalService } from '../internal-services/vocabulary'
 
-export const vocabularyService: IVocabularyInternalService = isDesktopApp()
-    ? vocabularyInternalService
-    : backgroundVocabularyService
+export const vocabularyService: IVocabularyInternalService = backgroundVocabularyService

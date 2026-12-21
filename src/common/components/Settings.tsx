@@ -20,18 +20,16 @@ import { LangCode, supportedLanguages } from '../lang'
 import { useRecordHotkeys } from 'react-hotkeys-hook'
 import { createUseStyles } from 'react-jss'
 import clsx from 'clsx'
-import { ISettings, IThemedStyleProps, LanguageDetectionEngine, ProxyProtocol, ThemeType } from '../types'
+import { ISettings, IThemedStyleProps, LanguageDetectionEngine, ThemeType } from '../types'
 import { useTheme } from '../hooks/useTheme'
 import { IoCloseCircle, IoRefreshSharp, IoSettingsOutline, IoSyncOutline } from 'react-icons/io5'
-import { Trans, useTranslation } from 'react-i18next'
+import { useTranslation } from 'react-i18next'
 import AppConfig from '../../../package.json'
 import { useSettings } from '../hooks/useSettings'
 import { defaultTTSProvider, langCode2TTSLang, ttsLangTestTextMap } from '../tts'
 import { RiDeleteBin5Line } from 'react-icons/ri'
 import { IoIosHelpCircleOutline, IoIosSave, IoMdAdd } from 'react-icons/io'
 import { TTSProvider } from '../tts/types'
-import { fetchEdgeVoices } from '../tts/edge-tts'
-import { fetchLocalVoices } from '../tts/local-tts'
 import { useThemeType } from '../hooks/useThemeType'
 import { Slider } from 'baseui-sd/slider'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -41,9 +39,7 @@ import { GlobalSuspense } from './GlobalSuspense'
 import { Modal, ModalBody, ModalButton, ModalFooter, ModalHeader } from 'baseui-sd/modal'
 import { Provider, engineIcons, getEngine } from '../engines'
 import { IModel } from '../engines/interfaces'
-import { PiTextbox } from 'react-icons/pi'
 import { BsKeyboard } from 'react-icons/bs'
-import { TbCloudNetwork } from 'react-icons/tb'
 import { Cell, Grid } from 'baseui-sd/layout-grid'
 import {
     II18nPromotionContent,
@@ -55,7 +51,6 @@ import {
 } from '../services/promotion'
 import useSWR from 'swr'
 import { Markdown } from './Markdown'
-import type { UnlistenFn } from '@tauri-apps/api/event'
 import { usePromotionShowed } from '../hooks/usePromotionShowed'
 import { Skeleton } from 'baseui-sd/skeleton'
 import { SpeakerIcon } from './SpeakerIcon'
@@ -63,12 +58,9 @@ import Toaster from './Toaster'
 import { RxSpeakerLoud } from 'react-icons/rx'
 import { Notification } from 'baseui-sd/notification'
 import { usePromotionNeverDisplay } from '../hooks/usePromotionNeverDisplay'
-import { Textarea } from 'baseui-sd/textarea'
-import { ProxyTester } from './ProxyTester'
 import { CUSTOM_MODEL_ID } from '../constants'
 import { filterModelOptions, isDatedModel, sortModelOptions } from './model-option-filter'
 import modelPickerStyles from './ModelPicker.module.css'
-import { isMacOS } from '../utils'
 import useResizeObserver from 'use-resize-observer'
 import NumberInput from './NumberInput'
 import { WebDAVSettings } from './WebDAVSettings'
@@ -349,12 +341,7 @@ const ttsProviderOptions: {
     label: string
     id: TTSProvider
     title?: string
-}[] = [
-    { label: 'Local TTS', title: 'MeloTTS / Kokoro', id: 'LocalTTS' },
-    // Edge TTS is hidden while its public endpoint is unusable; stored
-    // 'EdgeTTS' selections are migrated to 'LocalTTS' in getSettings.
-    { label: 'System Default', id: 'WebSpeech' },
-]
+}[] = [{ label: 'System Default', id: 'WebSpeech' }]
 
 function TTSVoicesSettings({ value, onChange, onBlur }: ITTSVoicesSettingsProps) {
     console.debug('render tts voices settings')
@@ -362,49 +349,19 @@ function TTSVoicesSettings({ value, onChange, onBlur }: ITTSVoicesSettingsProps)
     const { t } = useTranslation()
     const { theme, themeType } = useTheme()
 
-    const styles = useTTSSettingsStyles({ theme, themeType, isDesktopApp: utils.isDesktopApp() })
+    const styles = useTTSSettingsStyles({ theme, themeType })
 
     const [showLangSelector, setShowLangSelector] = useState(false)
 
     const [supportedVoices, setSupportedVoices] = useState<SpeechSynthesisVoice[]>([])
 
-    const provider = value?.provider ?? defaultTTSProvider
-
-    const { data: localVoices, isLoading: isLocalVoicesLoading } = useSWR(
-        provider === 'LocalTTS' ? 'localTTSVoices' : null,
-        fetchLocalVoices
-    )
-
-    const { data: edgeVoices, isLoading: isEdgeVoicesLoading } = useSWR(
-        provider === 'EdgeTTS' ? 'edgeVoices' : null,
-        fetchEdgeVoices
-    )
-
-    const { data: webSpeechVoices, isLoading: isWebSpeechVoicesLoading } = useSWR(
-        provider === 'WebSpeech' ? 'webSpeechVoices' : null,
-        async () => {
-            return speechSynthesis.getVoices()
-        }
-    )
-
-    const isVoicesLoading = isLocalVoicesLoading || isEdgeVoicesLoading || isWebSpeechVoicesLoading
+    const { data: webSpeechVoices, isLoading: isVoicesLoading } = useSWR('webSpeechVoices', async () => {
+        return speechSynthesis.getVoices()
+    })
 
     useEffect(() => {
-        switch (provider) {
-            case 'LocalTTS':
-                setSupportedVoices(localVoices ?? [])
-                break
-            case 'EdgeTTS':
-                setSupportedVoices(edgeVoices ?? [])
-                break
-            case 'WebSpeech':
-                setSupportedVoices(webSpeechVoices ?? [])
-                break
-            default:
-                setSupportedVoices(edgeVoices ?? [])
-                break
-        }
-    }, [edgeVoices, localVoices, provider, webSpeechVoices])
+        setSupportedVoices(webSpeechVoices ?? [])
+    }, [webSpeechVoices])
 
     const getLangOptions = useCallback(
         (lang: string) => {
@@ -711,29 +668,6 @@ function TTSVoicesSettings({ value, onChange, onBlur }: ITTSVoicesSettingsProps)
                 </div>
             </SettingsRow>
         </>
-    )
-}
-
-interface IProxyProtocolProps {
-    value?: ProxyProtocol
-    onChange?: (value: ProxyProtocol) => void
-    onBlur?: () => void
-}
-
-function ProxyProtocolSelector({ value, onChange, onBlur }: IProxyProtocolProps) {
-    const { t } = useTranslation()
-
-    return (
-        <SegmentedControl<ProxyProtocol>
-            aria-label={t('Protocol')}
-            value={value}
-            onChange={onChange}
-            onBlur={onBlur}
-            options={[
-                { label: 'HTTP', id: 'HTTP' },
-                { label: 'HTTPS', id: 'HTTPS' },
-            ]}
-        />
     )
 }
 
@@ -1053,24 +987,6 @@ function MyCheckbox({ value, onChange, onBlur }: MyCheckboxProps) {
     )
 }
 
-interface RestorePreviousPositionCheckboxProps {
-    value?: boolean
-    onChange?: (value: boolean) => void
-    onBlur?: () => void
-}
-
-function RestorePreviousPositionCheckbox({ value, onChange, onBlur }: RestorePreviousPositionCheckboxProps) {
-    return (
-        <Checkbox
-            checkmarkType='toggle_round'
-            checked={value}
-            onChange={(e) => {
-                onChange?.(e.target.checked)
-                onBlur?.()
-            }}
-        />
-    )
-}
 interface SelectInputElementsProps {
     value?: boolean
     onChange?: (value: boolean) => void
@@ -1101,25 +1017,6 @@ function ReadSelectedWordsFromInputElementsCheckbox({
     onChange,
     onBlur,
 }: ReadSelectedWordsFromInputElementsProps) {
-    return (
-        <Checkbox
-            checkmarkType='toggle_round'
-            checked={value}
-            onChange={(e) => {
-                onChange?.(e.target.checked)
-                onBlur?.()
-            }}
-        />
-    )
-}
-
-interface RunAtStartupCheckboxProps {
-    value?: boolean
-    onChange?: (value: boolean) => void
-    onBlur?: () => void
-}
-
-function RunAtStartupCheckbox({ value, onChange, onBlur }: RunAtStartupCheckboxProps) {
     return (
         <Checkbox
             checkmarkType='toggle_round'
@@ -1191,34 +1088,14 @@ const useStyles = createUseStyles({
             },
         }
     },
-    footer: (props: IThemedStyleProps) =>
-        props.isDesktopApp
-            ? {
-                  zIndex: 999,
-                  color: props.theme.colors.contentSecondary,
-                  position: 'fixed',
-                  width: '100%',
-                  height: '42px',
-                  cursor: 'pointer',
-                  left: '0',
-                  bottom: '0',
-                  paddingInlineStart: '14px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  background: props.themeType === 'dark' ? 'rgba(31, 31, 31, 0.65)' : 'rgba(255, 255, 255, 0.65)',
-                  backdropFilter: 'blur(20px)',
-                  WebkitBackdropFilter: 'blur(20px)',
-                  borderTop: `1px solid ${props.themeType === 'dark' ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'}`,
-                  transition: 'background 0.3s ease',
-              }
-            : {
-                  color: props.theme.colors.contentSecondary,
-                  position: 'absolute',
-                  cursor: 'pointer',
-                  bottom: '16px',
-                  insetInlineStart: '6px',
-                  lineHeight: '1',
-              },
+    footer: (props: IThemedStyleProps) => ({
+        color: props.theme.colors.contentSecondary,
+        position: 'absolute',
+        cursor: 'pointer',
+        bottom: '16px',
+        insetInlineStart: '6px',
+        lineHeight: '1',
+    }),
 })
 
 const useHotkeyRecorderStyles = createUseStyles({
@@ -1453,50 +1330,28 @@ export function ProviderSelector({ value, onChange, hasPromotion }: IProviderSel
         }
     }
 
-    const options = utils.isDesktopApp()
-        ? ([
-              { label: 'OpenAI', id: 'OpenAI' },
-              { label: 'TeamoRouter', id: 'TeamoRouter' },
-              { label: 'OpenRouter', id: 'OpenRouter' },
-              { label: 'LiteLLM', id: 'LiteLLM' },
-              { label: 'Claude', id: 'Claude' },
-              { label: `Kimi (${t('Free')})`, id: 'Kimi' },
-              { label: `${t('ChatGLM')} (${t('Free')})`, id: 'ChatGLM' },
-              { label: 'Cohere', id: 'Cohere' },
-              { label: `Ollama (${t('Local Model')})`, id: 'Ollama' },
-              { label: 'Gemini', id: 'Gemini' },
-              // { label: 'ChatGPT (Web)', id: 'ChatGPT' },
-              { label: 'Azure', id: 'Azure' },
-              { label: 'MiniMax', id: 'MiniMax' },
-              { label: 'Moonshot', id: 'Moonshot' },
-              { label: 'Groq', id: 'Groq' },
-              { label: 'DeepSeek', id: 'DeepSeek' },
-              { label: 'Cerebras', id: 'Cerebras' },
-          ] as {
-              label: string
-              id: Provider
-          }[])
-        : ([
-              { label: 'OpenAI', id: 'OpenAI' },
-              { label: 'TeamoRouter', id: 'TeamoRouter' },
-              { label: 'OpenRouter', id: 'OpenRouter' },
-              { label: 'LiteLLM', id: 'LiteLLM' },
-              { label: 'Claude', id: 'Claude' },
-              { label: `Kimi (${t('Free')})`, id: 'Kimi' },
-              { label: `${t('ChatGLM')} (${t('Free')})`, id: 'ChatGLM' },
-              { label: 'ChatGPT (Web)', id: 'ChatGPT' },
-              { label: 'Cohere', id: 'Cohere' },
-              { label: 'Gemini', id: 'Gemini' },
-              { label: 'Azure', id: 'Azure' },
-              { label: 'MiniMax', id: 'MiniMax' },
-              { label: 'Moonshot', id: 'Moonshot' },
-              { label: 'Groq', id: 'Groq' },
-              { label: 'DeepSeek', id: 'DeepSeek' },
-              { label: 'Cerebras', id: 'Cerebras' },
-          ] as {
-              label: string
-              id: Provider
-          }[])
+    const options = [
+        { label: 'OpenAI', id: 'OpenAI' },
+        { label: 'TeamoRouter', id: 'TeamoRouter' },
+        { label: 'OpenRouter', id: 'OpenRouter' },
+        { label: 'LiteLLM', id: 'LiteLLM' },
+        { label: 'Claude', id: 'Claude' },
+        { label: `Kimi (${t('Free')})`, id: 'Kimi' },
+        { label: `${t('ChatGLM')} (${t('Free')})`, id: 'ChatGLM' },
+        { label: 'ChatGPT (Web)', id: 'ChatGPT' },
+        { label: 'Cohere', id: 'Cohere' },
+        { label: `Ollama (${t('Local Model')})`, id: 'Ollama' },
+        { label: 'Gemini', id: 'Gemini' },
+        { label: 'Azure', id: 'Azure' },
+        { label: 'MiniMax', id: 'MiniMax' },
+        { label: 'Moonshot', id: 'Moonshot' },
+        { label: 'Groq', id: 'Groq' },
+        { label: 'DeepSeek', id: 'DeepSeek' },
+        { label: 'Cerebras', id: 'Cerebras' },
+    ] as {
+        label: string
+        id: Provider
+    }[]
 
     return (
         <Select
@@ -1794,71 +1649,7 @@ export function InnerSettings({
         }
     }, [refetchPromotions])
 
-    const isTauri = utils.isTauri()
-    const showWebDAV = isTauri || utils.isBrowserExtensionOptions() || showSync
-    const registerFocusListener = useCallback(
-        async (handler: () => void): Promise<UnlistenFn | undefined> => {
-            if (!isTauri) {
-                return undefined
-            }
-            try {
-                const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow')
-                const appWindow = WebviewWindow.getCurrent()
-                return await appWindow.listen('tauri://focus', handler)
-            } catch (error) {
-                console.error('Failed to register Tauri focus listener', error)
-                return undefined
-            }
-        },
-        [isTauri]
-    )
-    const trackTauriEvent = useCallback(
-        async (eventName: string, payload?: Record<string, string | number>) => {
-            if (!isTauri) {
-                return
-            }
-            try {
-                const { trackEvent } = await import('@aptabase/tauri')
-                await trackEvent(eventName, payload)
-            } catch (error) {
-                console.error(`Failed to track event ${eventName}`, error)
-            }
-        },
-        [isTauri]
-    )
-
-    useEffect(() => {
-        if (!isTauri) {
-            return undefined
-        }
-        let disposed = false
-        let unlisten: UnlistenFn | undefined
-
-        registerFocusListener(() => {
-            refetchPromotions()
-        })
-            .then((cb) => {
-                if (!cb) {
-                    return
-                }
-                if (disposed) {
-                    cb()
-                    return
-                }
-                unlisten = cb
-            })
-            .catch((error) => {
-                console.error('Failed to set promotions focus listener', error)
-            })
-        return () => {
-            disposed = true
-            unlisten?.()
-        }
-    }, [isTauri, refetchPromotions, registerFocusListener])
-
-    useEffect(() => {
-        void trackTauriEvent('screen_view', { name: 'Settings' })
-    }, [trackTauriEvent])
+    const showWebDAV = utils.isBrowserExtensionOptions() || showSync
 
     const { theme, themeType } = useTheme()
     const isDarkTheme = themeType === 'dark'
@@ -1896,7 +1687,6 @@ export function InnerSettings({
     useEffect(() => {
         if (!lastWebDAVSync) return
         void (async () => {
-            if (isTauri) (await import('../polyfills/tauri')).invalidateTauriSettingsCache()
             const synced = await utils.getSettings()
             setSettings(synced)
             refreshThemeType()
@@ -1905,7 +1695,7 @@ export function InnerSettings({
                 await (i18n as any).changeLanguage(synced.i18n)
             }
         })().catch(() => console.warn('Could not refresh synced settings.'))
-    }, [i18n, isTauri, lastWebDAVSync, refreshThemeType, setSettings])
+    }, [i18n, lastWebDAVSync, refreshThemeType, setSettings])
 
     useEffect(() => {
         form.setFieldsValue(values)
@@ -1913,23 +1703,17 @@ export function InnerSettings({
 
     useEffect(() => {
         if (settings) {
-            ;(async () => {
-                if (isTauri) {
-                    const { isEnabled: autostartIsEnabled } = await import('@tauri-apps/plugin-autostart')
-                    settings.runAtStartup = await autostartIsEnabled()
-                }
-                // A settings refresh (SWR revalidates at arbitrary moments)
-                // must never clobber unsaved in-progress edits: overwriting
-                // `values` here resets the whole form, which reverted a model
-                // picked in the combobox back to its stored value.
-                if (!_.isEqual(valuesRef.current, prevValuesRef.current)) {
-                    return
-                }
-                setValues(settings)
-                setPrevValues(settings)
-            })()
+            // A settings refresh (SWR revalidates at arbitrary moments)
+            // must never clobber unsaved in-progress edits: overwriting
+            // `values` here resets the whole form, which reverted a model
+            // picked in the combobox back to its stored value.
+            if (!_.isEqual(valuesRef.current, prevValuesRef.current)) {
+                return
+            }
+            setValues(settings)
+            setPrevValues(settings)
         }
-    }, [isTauri, settings])
+    }, [settings])
 
     const onChange = useCallback(
         (changes: Partial<ISettings>, values_: ISettings) => {
@@ -1994,14 +1778,13 @@ export function InnerSettings({
                 )
             )
             return withWebDAVLock(async () => {
-                if (isTauri) (await import('../polyfills/tauri')).invalidateTauriSettingsCache()
                 if (Object.keys(changes).length) await utils.setSettings(changes)
                 const saved = await utils.getSettings()
                 updateSavedForm(saved, submitted)
                 return saved
             })
         },
-        [isTauri, showWebDAV, updateSavedForm]
+        [showWebDAV, updateSavedForm]
     )
 
     const onSubmit = useCallback(
@@ -2009,30 +1792,11 @@ export function InnerSettings({
             const submitted = valuesRef.current
             setLoading(true)
             const oldSettings = await utils.getSettings()
-            if (isTauri) {
-                try {
-                    const {
-                        enable: autostartEnable,
-                        disable: autostartDisable,
-                        isEnabled: autostartIsEnabled,
-                    } = await import('@tauri-apps/plugin-autostart')
-                    if (data.runAtStartup) {
-                        await autostartEnable()
-                    } else {
-                        await autostartDisable()
-                    }
-                    data.runAtStartup = await autostartIsEnabled()
-                } catch (e) {
-                    console.log('err', e)
-                }
-            }
             const saved = await saveFormSettings(data, submitted)
 
             if (saved.themeType) {
                 refreshThemeType()
             }
-
-            void trackTauriEvent('save_settings')
 
             toast(t('Saved'), {
                 icon: '👍',
@@ -2042,7 +1806,7 @@ export function InnerSettings({
             setSettings(saved)
             onSave?.(oldSettings)
         },
-        [isTauri, onSave, saveFormSettings, setSettings, refreshThemeType, t, trackTauriEvent]
+        [onSave, saveFormSettings, setSettings, refreshThemeType, t]
     )
 
     const applySyncedSettings = useCallback(
@@ -2075,18 +1839,11 @@ export function InnerSettings({
         }
     }, [prevValues, saveFormSettings, showWebDAV, values])
 
-    const isDesktopApp = utils.isDesktopApp()
+    const styles = useStyles({ theme, themeType })
 
-    const styles = useStyles({ theme, themeType, isDesktopApp })
-
-    // On desktop the settings scroll in their own area below the header, so the header always spans
-    // the window, and a scrollbar coming and going with the tab's length never narrows it or shifts
-    // the page sideways (#1997).
     const scrollerRef = useRef<HTMLDivElement>(null)
-    // Desktop and the extension options page scroll inside a box between the header and the save bar,
-    // so the floating save bar never sits on top of the settings.
     const isExtensionOptions = utils.isBrowserExtensionOptions()
-    const hasInnerScroller = isDesktopApp || isExtensionOptions
+    const hasInnerScroller = isExtensionOptions
     const formId = useId()
 
     const [isScrolledToBottom, setIsScrolledToBottom] = useState(false)
@@ -2248,7 +2005,6 @@ export function InnerSettings({
 
     useEffect(() => {
         let disposed = false
-        let unlisten: UnlistenFn | undefined
         if (openaiAPIKeyPromotionID) {
             setOpenaiAPIKeyPromotion(promotions?.openai_api_key?.find((item) => item.id === openaiAPIKeyPromotionID))
         } else {
@@ -2257,40 +2013,16 @@ export function InnerSettings({
                     setOpenaiAPIKeyPromotion(item)
                 }
             })
-            if (isTauri) {
-                registerFocusListener(() => {
-                    choicePromotionItem(promotions?.openai_api_key).then((item) => {
-                        if (!disposed) {
-                            setOpenaiAPIKeyPromotion(item)
-                        }
-                    })
-                })
-                    .then((cb) => {
-                        if (!cb) {
-                            return
-                        }
-                        if (disposed) {
-                            cb()
-                            return
-                        }
-                        unlisten = cb
-                    })
-                    .catch((error) => {
-                        console.error('Failed to set OpenAI promotion focus listener', error)
-                    })
-            }
         }
         return () => {
             disposed = true
-            unlisten?.()
         }
-    }, [isTauri, openaiAPIKeyPromotionID, promotions?.openai_api_key, registerFocusListener])
+    }, [openaiAPIKeyPromotionID, promotions?.openai_api_key])
 
     const [headerPromotion, setHeaderPromotion] = useState<IPromotionItem>()
 
     useEffect(() => {
         let disposed = false
-        let unlisten: UnlistenFn | undefined
         if (headerPromotionID) {
             setHeaderPromotion(promotions?.settings_header?.find((item) => item.id === headerPromotionID))
         } else {
@@ -2299,34 +2031,11 @@ export function InnerSettings({
                     setHeaderPromotion(item)
                 }
             })
-            if (isTauri) {
-                registerFocusListener(() => {
-                    choicePromotionItem(promotions?.settings_header).then((item) => {
-                        if (!disposed) {
-                            setHeaderPromotion(item)
-                        }
-                    })
-                })
-                    .then((cb) => {
-                        if (!cb) {
-                            return
-                        }
-                        if (disposed) {
-                            cb()
-                            return
-                        }
-                        unlisten = cb
-                    })
-                    .catch((error) => {
-                        console.error('Failed to set header promotion focus listener', error)
-                    })
-            }
         }
         return () => {
             disposed = true
-            unlisten?.()
         }
-    }, [headerPromotionID, isTauri, promotions?.settings_header, registerFocusListener])
+    }, [headerPromotionID, promotions?.settings_header])
 
     const { promotionShowed: openaiAPIKeyPromotionShowed, setPromotionShowed: setOpenaiAPIKeyPromotionShowed } =
         usePromotionShowed(openaiAPIKeyPromotion)
@@ -2349,18 +2058,6 @@ export function InnerSettings({
             setOpenaiAPIKeyPromotionShowed(true)
         }
     }, [setOpenaiAPIKeyPromotionShowed, isOpenAI])
-
-    useEffect(() => {
-        if (isOpenAI && openaiAPIKeyPromotion) {
-            void trackTauriEvent('promotion_view', { id: openaiAPIKeyPromotion.id })
-        }
-    }, [isOpenAI, openaiAPIKeyPromotion, trackTauriEvent])
-
-    useEffect(() => {
-        if (disclaimerPromotion?.id) {
-            void trackTauriEvent('promotion_disclaimer_view', { id: disclaimerPromotion.id })
-        }
-    }, [disclaimerPromotion?.id, trackTauriEvent])
 
     console.debug('render settings')
 
@@ -2419,20 +2116,18 @@ export function InnerSettings({
     return (
         <div
             style={{
-                paddingTop: utils.isBrowserExtensionOptions() || isDesktopApp ? undefined : headerOffset + 9,
-                paddingBottom: utils.isBrowserExtensionOptions() || isDesktopApp ? undefined : '32px',
-                background: isDesktopApp ? 'transparent' : theme.colors.backgroundPrimary,
-                minWidth: isDesktopApp ? 450 : 400,
+                paddingTop: isExtensionOptions ? undefined : headerOffset + 9,
+                paddingBottom: isExtensionOptions ? undefined : '32px',
+                background: theme.colors.backgroundPrimary,
+                minWidth: 400,
                 ...(isExtensionOptions ? { display: 'flex', flexDirection: 'column', height: '100vh' } : {}),
-                maxHeight: utils.isUserscript() ? 'calc(100vh - 32px)' : undefined,
-                overflow: utils.isUserscript() ? 'auto' : undefined,
             }}
             data-testid='settings-container'
         >
             <nav
                 ref={navRef}
                 style={{
-                    position: utils.isBrowserExtensionOptions() ? 'sticky' : 'fixed',
+                    position: isExtensionOptions ? 'sticky' : 'fixed',
                     left: 0,
                     top: 0,
                     zIndex: 999,
@@ -2443,7 +2138,6 @@ export function InnerSettings({
                     boxSizing: 'border-box',
                     boxShadow: isScrolled ? theme.lighting.shadow600 : undefined,
                 }}
-                data-tauri-drag-region
             >
                 <div
                     style={{
@@ -2452,8 +2146,7 @@ export function InnerSettings({
                         alignItems: 'center',
                         color: isDarkTheme ? theme.colors.contentPrimary : '#333',
                         gap: 10,
-                        // Clear the traffic lights on macOS; elsewhere the title bar is native (#1987).
-                        padding: `${isDesktopApp && isMacOS ? 32 : 14}px 25px 12px 25px`,
+                        padding: '14px 25px 12px 25px',
                     }}
                 >
                     <img width='22' src={utils.getAssetUrl(icon)} alt='logo' />
@@ -2490,7 +2183,6 @@ export function InnerSettings({
                             onClick={(e) => {
                                 e.stopPropagation()
                                 setShowBuyMeACoffee(true)
-                                void trackTauriEvent('buy_me_a_coffee_clicked')
                             }}
                         >
                             {'❤️  ' + t('Buy me a coffee')}
@@ -2514,29 +2206,11 @@ export function InnerSettings({
                         }}
                         overrides={tabOverrides}
                     />
-                    {isTauri && (
-                        <Tab
-                            title={t('Proxy')}
-                            key='proxy'
-                            artwork={() => {
-                                return <TbCloudNetwork size={14} />
-                            }}
-                            overrides={tabOverrides}
-                        />
-                    )}
                     <Tab
                         title={t('TTS')}
                         key='tts'
                         artwork={() => {
                             return <RxSpeakerLoud size={14} />
-                        }}
-                        overrides={tabOverrides}
-                    />
-                    <Tab
-                        title={t('Writing')}
-                        key='writing'
-                        artwork={() => {
-                            return <PiTextbox size={14} />
                         }}
                         overrides={tabOverrides}
                     />
@@ -2566,8 +2240,6 @@ export function InnerSettings({
                     )}
                 </Tabs>
             </nav>
-            {/* On desktop only this part scrolls. The fixed header and save button stay outside it: while
-                they sat inside it, the macOS web view didn't draw the header (#1999). */}
             <div
                 ref={scrollerRef}
                 onFocus={
@@ -2581,20 +2253,7 @@ export function InnerSettings({
                         : undefined
                 }
                 style={
-                    isDesktopApp
-                        ? {
-                              position: 'fixed',
-                              top: headerOffset,
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              overflowY: 'auto',
-                              scrollbarGutter: 'stable',
-                              boxSizing: 'border-box',
-                              paddingTop: 9,
-                              paddingBottom: 32,
-                          }
-                        : isExtensionOptions
+                    isExtensionOptions
                         ? {
                               flex: '1 1 auto',
                               minHeight: 0,
@@ -2644,32 +2303,6 @@ export function InnerSettings({
                         >
                             {renderI18nPromotionContent(headerPromotion.promotion)}
                         </Notification>
-                    </div>
-                )}
-                {!isDesktopApp && (
-                    <div
-                        style={{
-                            padding: '20px 25px 0px 25px',
-                            color: theme.colors.contentPrimary,
-                        }}
-                    >
-                        {t(
-                            'It is recommended to download the desktop application of NextAI Translator to enjoy the wonderful experience of word translation in all software!'
-                        )}{' '}
-                        <a
-                            target='_blank'
-                            href={
-                                values?.i18n?.toLowerCase().includes('zh')
-                                    ? 'https://github.com/nextai-translator/nextai-translator/blob/main/README-CN.md#%E5%AE%89%E8%A3%85'
-                                    : 'https://github.com/nextai-translator/nextai-translator#installation'
-                            }
-                            rel='noreferrer'
-                            style={{
-                                color: theme.colors.linkText,
-                            }}
-                        >
-                            {t('Download Link')}
-                        </a>
                     </div>
                 )}
                 {showWebDAV && (
@@ -2993,118 +2626,6 @@ export function InnerSettings({
                                     caption={t('Generally, there is no need to modify this item.')}
                                 >
                                     <Input size='compact' onBlur={onBlur} />
-                                </FormItem>
-                            </div>
-                            <div
-                                style={{
-                                    display: values.provider === 'Kimi' && utils.isDesktopApp() ? 'block' : 'none',
-                                }}
-                            >
-                                <FormItem
-                                    required={values.provider === 'Kimi' && utils.isDesktopApp()}
-                                    name='kimiRefreshToken'
-                                    label='Kimi Refresh Token'
-                                    caption={
-                                        <div>
-                                            {t('Go to the')}{' '}
-                                            <a
-                                                target='_blank'
-                                                href={
-                                                    values?.i18n?.toLowerCase().includes('zh')
-                                                        ? 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/kimi-cn.md'
-                                                        : 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/kimi.md'
-                                                }
-                                                rel='noreferrer'
-                                                style={linkStyle}
-                                            >
-                                                Tutorial
-                                            </a>{' '}
-                                            {t('to get your refresh_token.')}
-                                        </div>
-                                    }
-                                >
-                                    <Input type='password' size='compact' onBlur={onBlur} />
-                                </FormItem>
-                                <FormItem
-                                    required={values.provider === 'Kimi' && utils.isDesktopApp()}
-                                    name='kimiAccessToken'
-                                    label='Kimi Access Token'
-                                    caption={
-                                        <div>
-                                            {t('Go to the')}{' '}
-                                            <a
-                                                target='_blank'
-                                                href={
-                                                    values?.i18n?.toLowerCase().includes('zh')
-                                                        ? 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/kimi-cn.md'
-                                                        : 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/kimi.md'
-                                                }
-                                                rel='noreferrer'
-                                                style={linkStyle}
-                                            >
-                                                Tutorial
-                                            </a>{' '}
-                                            {t('to get your access_token.')}
-                                        </div>
-                                    }
-                                >
-                                    <Input type='password' size='compact' onBlur={onBlur} />
-                                </FormItem>
-                            </div>
-                            <div
-                                style={{
-                                    display: values.provider === 'ChatGLM' && utils.isDesktopApp() ? 'block' : 'none',
-                                }}
-                            >
-                                <FormItem
-                                    required={values.provider === 'ChatGLM' && utils.isDesktopApp()}
-                                    name='chatglmRefreshToken'
-                                    label={`${t('ChatGLM')} Refresh Token`}
-                                    caption={
-                                        <div>
-                                            {t('Go to the')}{' '}
-                                            <a
-                                                target='_blank'
-                                                href={
-                                                    values?.i18n?.toLowerCase().includes('zh')
-                                                        ? 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/chatglm-cn.md'
-                                                        : 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/chatglm.md'
-                                                }
-                                                rel='noreferrer'
-                                                style={linkStyle}
-                                            >
-                                                Tutorial
-                                            </a>{' '}
-                                            {t('to get your refresh_token.')}
-                                        </div>
-                                    }
-                                >
-                                    <Input type='password' size='compact' onBlur={onBlur} />
-                                </FormItem>
-                                <FormItem
-                                    required={values.provider === 'ChatGLM' && utils.isDesktopApp()}
-                                    name='chatglmAccessToken'
-                                    label={`${t('ChatGLM')} Token`}
-                                    caption={
-                                        <div>
-                                            {t('Go to the')}{' '}
-                                            <a
-                                                target='_blank'
-                                                href={
-                                                    values?.i18n?.toLowerCase().includes('zh')
-                                                        ? 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/chatglm-cn.md'
-                                                        : 'https://github.com/nextai-translator/nextai-translator/blob/main/docs/chatglm.md'
-                                                }
-                                                rel='noreferrer'
-                                                style={linkStyle}
-                                            >
-                                                Tutorial
-                                            </a>{' '}
-                                            {t('to get your token.')}
-                                        </div>
-                                    }
-                                >
-                                    <Input type='password' size='compact' onBlur={onBlur} />
                                 </FormItem>
                             </div>
                             <div
@@ -3715,28 +3236,7 @@ export function InnerSettings({
                             <FormItem name='languageDetectionEngine' label={t('Language detection engine')}>
                                 <LanguageDetectionEngineSelector onBlur={onBlur} />
                             </FormItem>
-                            <FormItem
-                                compact
-                                name='alwaysShowIcons'
-                                label={t('Show icon when text is selected')}
-                                caption={
-                                    isDesktopApp && (
-                                        <Trans
-                                            i18nKey='It is highly recommended to disable this feature and use the Clip Extension'
-                                            components={{
-                                                clipLink: (
-                                                    <a
-                                                        href='https://github.com/nextai-translator/nextai-translator/blob/main/CLIP-EXTENSIONS.md'
-                                                        target='_blank'
-                                                        rel='noreferrer'
-                                                        style={linkStyle}
-                                                    />
-                                                ),
-                                            }}
-                                        />
-                                    )
-                                }
-                            >
+                            <FormItem compact name='alwaysShowIcons' label={t('Show icon when text is selected')}>
                                 <MyCheckbox onBlur={onBlur} />
                             </FormItem>
                             <FormItem compact name='autoTranslate' label={t('Auto Translate')}>
@@ -3757,102 +3257,6 @@ export function InnerSettings({
                             </FormItem>
                         </SettingsGroup>
                         <PerActionModelConfig settings={values} hidden={activeTab !== 'general'} />
-                        <SettingsGroup title={t('Desktop behavior')} hidden={!isDesktopApp || activeTab !== 'general'}>
-                            <FormItem
-                                compact
-                                style={{
-                                    display: isDesktopApp ? 'block' : 'none',
-                                }}
-                                name='enableBackgroundBlur'
-                                label={t('Window background blur')}
-                                caption={t(
-                                    "If the window background blur effect is enabled, please ensure to set the 'Theme' to 'Follow the System', as it is currently not possible to manually switch between light and dark themes when the window background blur is active."
-                                )}
-                            >
-                                <MyCheckbox onBlur={onBlur} />
-                            </FormItem>
-                            <FormItem
-                                compact
-                                style={{
-                                    display: isDesktopApp ? 'block' : 'none',
-                                }}
-                                name='restorePreviousPosition'
-                                label={t('Fixed Position')}
-                            >
-                                <RestorePreviousPositionCheckbox onBlur={onBlur} />
-                            </FormItem>
-                            {isTauri && (
-                                <FormItem compact name='runAtStartup' label={t('Run at startup')}>
-                                    <RunAtStartupCheckbox onBlur={onBlur} />
-                                </FormItem>
-                            )}
-                            <FormItem
-                                compact
-                                style={{
-                                    display: isDesktopApp ? 'block' : 'none',
-                                }}
-                                name='hideTheIconInTheDock'
-                                label={isMacOS ? t('Hide the icon in the Dock bar') : t('Hide the icon in the taskbar')}
-                            >
-                                <MyCheckbox onBlur={onBlur} />
-                            </FormItem>
-                            <FormItem
-                                compact
-                                style={{
-                                    display: isDesktopApp ? 'block' : 'none',
-                                }}
-                                name='autoHideWindowWhenOutOfFocus'
-                                label={t('Auto hide window when out of focus')}
-                            >
-                                <MyCheckbox onBlur={onBlur} />
-                            </FormItem>
-                            <FormItem
-                                compact
-                                style={{
-                                    display: isDesktopApp ? 'block' : 'none',
-                                }}
-                                name='automaticCheckForUpdates'
-                                label={t('Automatic check for updates')}
-                            >
-                                <MyCheckbox onBlur={onBlur} />
-                            </FormItem>
-                            <FormItem
-                                compact
-                                style={{
-                                    display: isDesktopApp ? 'block' : 'none',
-                                }}
-                                name='disableCollectingStatistics'
-                                label={t('disable collecting statistics')}
-                            >
-                                <MyCheckbox onBlur={onBlur} />
-                            </FormItem>
-                        </SettingsGroup>
-                        <SettingsGroup hidden={!isTauri || activeTab !== 'proxy'}>
-                            <FormItem compact name={['proxy', 'enabled']} label={t('Enabled')}>
-                                <MyCheckbox />
-                            </FormItem>
-                            <FormItem name={['proxy', 'protocol']} label={t('Protocol')}>
-                                <ProxyProtocolSelector />
-                            </FormItem>
-                            <FormItem name={['proxy', 'server']} label={t('Server')}>
-                                <Input size='compact' />
-                            </FormItem>
-                            <FormItem name={['proxy', 'port']} label={t('Port')}>
-                                <Input type='number' size='compact' />
-                            </FormItem>
-                            <FormItem name={['proxy', 'basicAuth', 'username']} label={t('Username')}>
-                                <Input size='compact' />
-                            </FormItem>
-                            <FormItem name={['proxy', 'basicAuth', 'password']} label={t('Password')}>
-                                <Input type='password' size='compact' />
-                            </FormItem>
-                            <FormItem name={['proxy', 'noProxy']} label={t('No proxy')}>
-                                <Textarea size='compact' />
-                            </FormItem>
-                            <SettingsRow label={t('Proxy')}>
-                                <ProxyTester proxy={values.proxy} />
-                            </SettingsRow>
-                        </SettingsGroup>
                         <SettingsGroup hidden={activeTab !== 'tts'}>
                             <FormItem
                                 compact
@@ -3865,66 +3269,9 @@ export function InnerSettings({
                                 <TTSVoicesSettings onBlur={onBlur} />
                             </FormItem>
                         </SettingsGroup>
-                        <SettingsGroup hidden={!isDesktopApp || activeTab !== 'writing'}>
-                            <FormItem
-                                style={{
-                                    display: isDesktopApp ? 'block' : 'none',
-                                }}
-                                name='writingTargetLanguage'
-                                label={t('Writing target language')}
-                            >
-                                <LanguageSelector onBlur={onBlur} />
-                            </FormItem>
-                            <FormItem
-                                style={{
-                                    display: isDesktopApp ? 'block' : 'none',
-                                }}
-                                name='writingHotkey'
-                                label={t('Writing Hotkey')}
-                                caption={t(
-                                    'Press this shortcut key in the input box of any application, and the text already entered in the input box will be automatically translated into the writing target language.'
-                                )}
-                            >
-                                <HotkeyRecorder onBlur={onBlur} testId='writing-hotkey-recorder' />
-                            </FormItem>
-                            <FormItem
-                                style={{
-                                    display: isDesktopApp ? 'block' : 'none',
-                                }}
-                                name='writingNewlineHotkey'
-                                label={t('Writing line break shortcut')}
-                                caption={t('When writing, which key should be pressed when encountering a line break?')}
-                            >
-                                <HotkeyRecorder onBlur={onBlur} testId='writing-newline-hotkey-recorder' />
-                            </FormItem>
-                        </SettingsGroup>
                         <SettingsGroup hidden={activeTab !== 'shortcuts'}>
                             <FormItem name='hotkey' label={t('Hotkey')}>
                                 <HotkeyRecorder onBlur={onBlur} testId='hotkey-recorder' />
-                            </FormItem>
-                            <FormItem name='displayWindowHotkey' label={t('Display window Hotkey')}>
-                                <HotkeyRecorder onBlur={onBlur} testId='display-window-hotkey-recorder' />
-                            </FormItem>
-                            <FormItem
-                                style={{
-                                    display: isDesktopApp ? 'block' : 'none',
-                                }}
-                                name='ocrHotkey'
-                                label={t('OCR Hotkey')}
-                            >
-                                <HotkeyRecorder onBlur={onBlur} testId='ocr-hotkey-recorder' />
-                            </FormItem>
-                            <FormItem
-                                style={{
-                                    display: isDesktopApp ? 'block' : 'none',
-                                }}
-                                name='quickTranslatorHotkey'
-                                label={t('Quick Translator Hotkey')}
-                                caption={t(
-                                    'Open a non-activating panel that auto-detects the word or sentence you are reading.'
-                                )}
-                            >
-                                <HotkeyRecorder onBlur={onBlur} testId='quick-translator-hotkey-recorder' />
                             </FormItem>
                         </SettingsGroup>
                     </div>
@@ -4006,18 +3353,7 @@ export function InnerSettings({
                         onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
                             e.stopPropagation()
                             e.preventDefault()
-                            if (isTauri) {
-                                void trackTauriEvent('promotion_clicked', { id: openaiAPIKeyPromotion?.id ?? '' })
-                                if (disclaimerAgreeLink) {
-                                    void import('@tauri-apps/plugin-shell')
-                                        .then(({ open }) => open(disclaimerAgreeLink))
-                                        .catch((error) => {
-                                            console.error('Failed to open disclaimer link', error)
-                                        })
-                                }
-                            } else {
-                                window.open(disclaimerAgreeLink)
-                            }
+                            window.open(disclaimerAgreeLink)
                         }}
                     >
                         {t('Agree and continue')}

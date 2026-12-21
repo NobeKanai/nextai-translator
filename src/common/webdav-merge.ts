@@ -11,7 +11,6 @@ import type { ISettings } from './types'
 
 // Add new settings here only after checking that they can safely be applied on another device.
 export const webdavSettingKeys = [
-    'automaticCheckForUpdates',
     'apiKeys',
     'apiURL',
     'apiURLPath',
@@ -40,7 +39,6 @@ export const webdavSettingKeys = [
     'i18n',
     'selectInputElementsText',
     'readSelectedWordsFromInputElementsText',
-    'disableCollectingStatistics',
     'autoCollect',
     'languageDetectionEngine',
     'customModelName',
