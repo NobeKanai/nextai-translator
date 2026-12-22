@@ -33,17 +33,46 @@ interface PopupCard {
 
 let activePopup: PopupCard | null = null
 let popupRequest = 0
+let disposed = false
+let cleanupListeners: (() => void) | null = null
 const generateId = createGenerateId()
 const hidePopupThumbTimer: number | null = null
+
+function disposeContentScript() {
+    if (disposed) {
+        return
+    }
+    disposed = true
+    cleanupListeners?.()
+    cleanupListeners = null
+    hidePopupCard()
+    void hidePopupThumb().catch(() => undefined)
+}
+
+function handleContentScriptError(error: unknown) {
+    if (utils.isExtensionContextInvalidatedError(error)) {
+        disposeContentScript()
+        return
+    }
+    console.error(error)
+}
 
 async function popupThumbClickHandler(event: UserEventType) {
     event.stopPropagation()
     event.preventDefault()
-    const $popupThumb: HTMLDivElement | null = await queryPopupThumbElement()
-    if (!$popupThumb) {
+    if (disposed || !utils.isExtensionContextValid()) {
+        disposeContentScript()
         return
     }
-    showPopupCard($popupThumb, $popupThumb.dataset['text'] || '')
+    try {
+        const $popupThumb: HTMLDivElement | null = await queryPopupThumbElement()
+        if (!$popupThumb) {
+            return
+        }
+        await showPopupCard($popupThumb, $popupThumb.dataset['text'] || '')
+    } catch (error) {
+        handleContentScriptError(error)
+    }
 }
 
 async function hidePopupThumb() {
@@ -88,10 +117,14 @@ async function createPopupCard() {
 }
 
 async function showPopupCard(reference: ReferenceElement, text: string, autoFocus: boolean | undefined = false) {
+    if (disposed || !utils.isExtensionContextValid()) {
+        disposeContentScript()
+        return
+    }
     const request = ++popupRequest
     const $popupThumb = await queryPopupThumbElement()
     const settings = await utils.getSettings()
-    if (request !== popupRequest) return
+    if (disposed || request !== popupRequest) return
     if ($popupThumb) $popupThumb.style.visibility = 'hidden'
 
     if (activePopup?.pinned && activePopup.element.isConnected) {
@@ -139,7 +172,7 @@ async function showPopupCard(reference: ReferenceElement, text: string, autoFocu
     function togglePin() {
         popup.pinned = !popup.pinned
         render()
-        utils.setSettings({ pinned: popup.pinned }).catch(console.error)
+        utils.setSettings({ pinned: popup.pinned }).catch(handleContentScriptError)
     }
 
     function render() {
@@ -177,13 +210,19 @@ async function showPopupCard(reference: ReferenceElement, text: string, autoFocu
 }
 
 async function showPopupThumb(text: string, x: number, y: number) {
-    if (!text) {
+    if (!text || disposed || !utils.isExtensionContextValid()) {
+        if (!utils.isExtensionContextValid()) {
+            disposeContentScript()
+        }
         return
     }
     if (hidePopupThumbTimer) {
         clearTimeout(hidePopupThumbTimer)
     }
     const isDark = await utils.isDarkMode()
+    if (disposed) {
+        return
+    }
     let $popupThumb: HTMLDivElement | null = await queryPopupThumbElement()
     if (!$popupThumb) {
         $popupThumb = document.createElement('div')
@@ -230,68 +269,129 @@ async function showPopupThumb(text: string, x: number, y: number) {
 }
 
 async function main() {
-    const browser = await utils.getBrowser()
-    let mousedownTarget: EventTarget | null
-    let lastMouseEvent: UserEventType | undefined
-
-    const mouseUpHandler = async (event: UserEventType) => {
-        lastMouseEvent = event
-        const settings = await utils.getSettings()
-        if (
-            (mousedownTarget instanceof HTMLInputElement || mousedownTarget instanceof HTMLTextAreaElement) &&
-            settings.selectInputElementsText === false
-        ) {
+    if (!utils.isExtensionContextValid()) {
+        return
+    }
+    try {
+        const browser = await utils.getBrowser()
+        if (!browser?.runtime?.onMessage || !browser?.storage?.sync) {
             return
         }
-        window.setTimeout(async () => {
-            const sel = window.getSelection()
-            let text = (sel?.toString() ?? '').trim()
-            if (!text) {
-                if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
-                    const elem = event.target
-                    text = elem.value.substring(elem.selectionStart ?? 0, elem.selectionEnd ?? 0).trim()
+        const initialSettings = await utils.getSettings()
+        if (disposed || !utils.isExtensionContextValid()) {
+            return
+        }
+
+        let mousedownTarget: EventTarget | null
+        let lastMouseEvent: UserEventType | undefined
+
+        const mouseUpHandler = async (event: UserEventType) => {
+            if (disposed || !utils.isExtensionContextValid()) {
+                disposeContentScript()
+                return
+            }
+            lastMouseEvent = event
+            let settings: Awaited<ReturnType<typeof utils.getSettings>>
+            try {
+                settings = await utils.getSettings()
+            } catch (error) {
+                handleContentScriptError(error)
+                return
+            }
+            if (disposed) {
+                return
+            }
+            if (
+                (mousedownTarget instanceof HTMLInputElement || mousedownTarget instanceof HTMLTextAreaElement) &&
+                settings.selectInputElementsText === false
+            ) {
+                return
+            }
+            window.setTimeout(async () => {
+                if (disposed || !utils.isExtensionContextValid()) {
+                    disposeContentScript()
+                    return
                 }
-            } else {
-                if (settings.autoTranslate === true) {
-                    const x = getClientX(event)
-                    const y = getClientY(event)
-                    showPopupCard(
-                        { getBoundingClientRect: () => new DOMRect(x, y, popupCardOffset, popupCardOffset) },
-                        text
-                    )
-                } else if (settings.alwaysShowIcons === true && getCaretNodeType(event) === Node.TEXT_NODE) {
-                    showPopupThumb(text, getPageX(event) + popupCardOffset, getPageY(event) + popupCardOffset)
+                try {
+                    const sel = window.getSelection()
+                    let text = (sel?.toString() ?? '').trim()
+                    if (!text) {
+                        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+                            const elem = event.target
+                            text = elem.value.substring(elem.selectionStart ?? 0, elem.selectionEnd ?? 0).trim()
+                        }
+                    } else {
+                        if (settings.autoTranslate === true) {
+                            const x = getClientX(event)
+                            const y = getClientY(event)
+                            await showPopupCard(
+                                { getBoundingClientRect: () => new DOMRect(x, y, popupCardOffset, popupCardOffset) },
+                                text
+                            )
+                        } else if (settings.alwaysShowIcons === true && getCaretNodeType(event) === Node.TEXT_NODE) {
+                            await showPopupThumb(
+                                text,
+                                getPageX(event) + popupCardOffset,
+                                getPageY(event) + popupCardOffset
+                            )
+                        }
+                    }
+                } catch (error) {
+                    handleContentScriptError(error)
                 }
+            })
+        }
+
+        const mouseDownHandler = (event: UserEventType) => {
+            if (disposed || !utils.isExtensionContextValid()) {
+                disposeContentScript()
+                return
+            }
+            mousedownTarget = event.target
+            void hidePopupThumb().catch(() => undefined)
+            if (!activePopup?.pinned) {
+                hidePopupCard()
+            }
+        }
+
+        const normalizedHotkey = utils.normalizeHotkey(initialSettings.hotkey)
+
+        cleanupListeners = () => {
+            document.removeEventListener('mouseup', mouseUpHandler)
+            document.removeEventListener('touchend', mouseUpHandler)
+            document.removeEventListener('mousedown', mouseDownHandler)
+            document.removeEventListener('touchstart', mouseDownHandler)
+            if (normalizedHotkey) {
+                hotkeys.unbind(normalizedHotkey)
+            }
+        }
+
+        document.addEventListener('mouseup', mouseUpHandler)
+        document.addEventListener('touchend', mouseUpHandler)
+        document.addEventListener('mousedown', mouseDownHandler)
+        document.addEventListener('touchstart', mouseDownHandler)
+
+        browser.runtime.onMessage.addListener(function (request) {
+            if (disposed || !utils.isExtensionContextValid()) {
+                disposeContentScript()
+                return
+            }
+            if (request.type === 'open-translator') {
+                if (window !== window.top) return
+                const text = request.info.selectionText ?? ''
+                const x = lastMouseEvent ? getClientX(lastMouseEvent) : 0
+                const y = lastMouseEvent ? getClientY(lastMouseEvent) : 0
+                void showPopupCard(
+                    { getBoundingClientRect: () => new DOMRect(x, y, popupCardOffset, popupCardOffset) },
+                    text
+                ).catch(handleContentScriptError)
             }
         })
+
+        await bindHotKey(initialSettings.hotkey)
+    } catch (error) {
+        handleContentScriptError(error)
     }
-
-    document.addEventListener('mouseup', mouseUpHandler)
-    document.addEventListener('touchend', mouseUpHandler)
-
-    browser.runtime.onMessage.addListener(function (request) {
-        if (request.type === 'open-translator') {
-            if (window !== window.top) return
-            const text = request.info.selectionText ?? ''
-            const x = lastMouseEvent ? getClientX(lastMouseEvent) : 0
-            const y = lastMouseEvent ? getClientY(lastMouseEvent) : 0
-            showPopupCard({ getBoundingClientRect: () => new DOMRect(x, y, popupCardOffset, popupCardOffset) }, text)
-        }
-    })
-
-    const mouseDownHandler = (event: UserEventType) => {
-        mousedownTarget = event.target
-        hidePopupThumb()
-        if (!activePopup?.pinned) {
-            hidePopupCard()
-        }
-    }
-    document.addEventListener('mousedown', mouseDownHandler)
-    document.addEventListener('touchstart', mouseDownHandler)
-
-    const settings = await utils.getSettings()
-
-    await bindHotKey(settings.hotkey)
 }
 
 export async function bindHotKey(hotkey_: string | undefined) {
@@ -302,6 +402,10 @@ export async function bindHotKey(hotkey_: string | undefined) {
     }
 
     hotkeys(hotkey, (event) => {
+        if (disposed || !utils.isExtensionContextValid()) {
+            disposeContentScript()
+            return
+        }
         event.preventDefault()
         const sel = window.getSelection()
         let text = (sel?.toString() ?? '').trim()
@@ -312,7 +416,10 @@ export async function bindHotKey(hotkey_: string | undefined) {
             }
         }
         const selRange = sel?.getRangeAt(0)
-        selRange && showPopupCard({ getBoundingClientRect: () => selRange.getBoundingClientRect() }, text)
+        selRange &&
+            void showPopupCard({ getBoundingClientRect: () => selRange.getBoundingClientRect() }, text).catch(
+                handleContentScriptError
+            )
     })
 }
 
@@ -327,4 +434,4 @@ if (utils.isFirefox()) {
     })
 }
 
-main()
+void main()

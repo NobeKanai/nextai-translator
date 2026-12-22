@@ -147,4 +147,18 @@ describe('backgroundFetch', () => {
         port.emitMessage({ error: { message: 'Network error', name: 'TypeError' } })
         await expect(response.text()).rejects.toMatchObject({ message: 'Network error' })
     })
+
+    it('does not throw when abort fires after the port has already disconnected', async () => {
+        const { backgroundFetch } = await import('./fetch')
+        const controller = new AbortController()
+        const promise = backgroundFetch('https://x', { signal: controller.signal })
+        await waitForConnect()
+
+        port.postMessage.mockImplementation(() => {
+            throw new Error('Attempting to use a disconnected port object')
+        })
+        port.emitDisconnect()
+        await expect(promise).rejects.toThrow(/closed before any response/)
+        expect(() => controller.abort()).not.toThrow()
+    })
 })

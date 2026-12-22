@@ -42,7 +42,7 @@ export async function getApiKey(): Promise<string> {
 
 export async function getSettings(): Promise<ISettings> {
     const browser = await getBrowser()
-    const items = await browser.storage.sync.get(settingKeys)
+    const items = browser?.storage?.sync ? await browser.storage.sync.get(settingKeys) : {}
 
     const settings = Object.fromEntries(
         Object.entries(items).filter(([, value]) => value !== null && value !== undefined)
@@ -127,7 +127,32 @@ export async function getSettings(): Promise<ISettings> {
 
 export async function setSettings(settings: Partial<ISettings>) {
     const browser = await getBrowser()
+    if (!browser?.storage?.sync) {
+        return
+    }
     await browser.storage.sync.set(settings)
+}
+
+export function isExtensionContextValid(): boolean {
+    const g = globalThis as {
+        chrome?: { runtime?: { id?: string } }
+        browser?: { runtime?: { id?: string } }
+    }
+    if (g.browser?.runtime) {
+        return Boolean(g.browser.runtime.id)
+    }
+    if (g.chrome?.runtime) {
+        return Boolean(g.chrome.runtime.id)
+    }
+    return true
+}
+
+export function isExtensionContextInvalidatedError(error: unknown): boolean {
+    if (!isExtensionContextValid()) {
+        return true
+    }
+    const message = error instanceof Error ? error.message : String(error ?? '')
+    return /Extension context invalidated/i.test(message)
 }
 
 export async function getBrowser(): Promise<IBrowser> {

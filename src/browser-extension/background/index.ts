@@ -2,8 +2,8 @@ import './webdav'
 /* eslint-disable no-case-declarations */
 import browser from 'webextension-polyfill'
 import { BackgroundEventNames } from '../../common/background/eventnames'
-import { BackgroundFetchRequestMessage, BackgroundFetchResponseMessage } from '../../common/background/fetch'
 import { historyInternalService } from '../../common/internal-services/history'
+import { attachFetchPort } from './fetch-stream'
 
 browser.contextMenus?.create(
     {
@@ -19,110 +19,20 @@ browser.contextMenus?.create(
 
 browser.contextMenus?.onClicked.addListener(async function (info) {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true })
-    tab.id &&
-        browser.tabs.sendMessage(tab.id, {
-            type: 'open-translator',
-            info,
-        })
+    if (tab?.id) {
+        await browser.tabs
+            .sendMessage(tab.id, {
+                type: 'open-translator',
+                info,
+            })
+            .catch(() => undefined)
+    }
 })
 
-async function fetchWithStream(
-    port: browser.Runtime.Port,
-    message: BackgroundFetchRequestMessage,
-    signal: AbortSignal
-) {
-    if (!message.details) {
-        throw new Error('No fetch details')
-    }
-
-    const { url, options } = message.details
-    let response: Response | null = null
-
-    try {
-        response = await fetch(url, { ...options, signal })
-    } catch (error) {
-        if (error instanceof Error) {
-            const { message, name } = error
-            port.postMessage({
-                error: { message, name },
-            })
-        }
-        port.disconnect()
-        return
-    }
-
-    const responseSend: BackgroundFetchResponseMessage = {
-        ok: response.ok,
-        status: response.status,
-        statusText: response.statusText,
-        redirected: response.redirected,
-        type: response.type,
-        url: response.url,
-    }
-
-    const reader = response?.body?.getReader()
-    if (!reader) {
-        port.postMessage(responseSend)
-        // A body-less response is still a completed request: leaving the port
-        // open would keep the content script's stream and promise alive.
-        port.disconnect()
-        return
-    }
-
-    // One decoder for the whole body, with `{ stream: true }` on every chunk:
-    // a chunk can end in the middle of a multi-byte character, and decoding
-    // each chunk in isolation turned those halves into replacement characters
-    // (every CJK translation hits this).
-    const decoder = new TextDecoder()
-    try {
-        // eslint-disable-next-line no-constant-condition
-        while (true) {
-            const { done, value } = await reader.read()
-            if (done) {
-                break
-            }
-            const str = decoder.decode(value, { stream: true })
-            port.postMessage({
-                ...responseSend,
-                data: str,
-            })
-        }
-        const rest = decoder.decode()
-        if (rest) {
-            port.postMessage({
-                ...responseSend,
-                data: rest,
-            })
-        }
-    } catch (error) {
-        if (error instanceof Error) {
-            const { message, name } = error
-            port.postMessage({
-                error: { message, name },
-            })
-        }
-    } finally {
-        port.disconnect()
-        reader.releaseLock()
-    }
-}
-
-browser.runtime.onConnect.addListener(async function (port) {
+browser.runtime.onConnect.addListener(function (port) {
     switch (port.name) {
         case BackgroundEventNames.fetch:
-            const controller = new AbortController()
-            const { signal } = controller
-
-            port.onMessage.addListener(function (message: BackgroundFetchRequestMessage) {
-                switch (message.type) {
-                    case 'abort':
-                        controller.abort()
-                        break
-                    case 'open':
-                        fetchWithStream(port, message, signal)
-                        break
-                }
-            })
+            attachFetchPort(port)
             return
     }
 })

@@ -48,6 +48,7 @@ export async function backgroundFetch(input: string, options: RequestInit) {
             // bridge (data, error, disconnect) has to settle it exactly once,
             // otherwise the caller awaits forever.
             let settled = false
+            let disconnected = false
             const browser = (await import('webextension-polyfill')).default
             // Re-check: an abort during the import above is missed by the
             // listener added below.
@@ -101,6 +102,7 @@ export async function backgroundFetch(input: string, options: RequestInit) {
                     })
 
                     port.onDisconnect.addListener(() => {
+                        disconnected = true
                         signal?.removeEventListener('abort', handleAbort)
                         // The background disconnects on every terminal path,
                         // including ones that never posted a message (an abort,
@@ -120,12 +122,33 @@ export async function backgroundFetch(input: string, options: RequestInit) {
                         }
                     })
 
-                    port.postMessage(message)
+                    try {
+                        port.postMessage(message)
+                    } catch (e) {
+                        disconnected = true
+                        signal?.removeEventListener('abort', handleAbort)
+                        if (!settled) {
+                            settled = true
+                            reject(e)
+                        }
+                        try {
+                            controller.error(e)
+                        } catch {
+                            // ignore
+                        }
+                    }
                 },
             })
 
             function handleAbort() {
-                port.postMessage({ type: 'abort' })
+                if (disconnected) {
+                    return
+                }
+                try {
+                    port.postMessage({ type: 'abort' })
+                } catch {
+                    disconnected = true
+                }
             }
             signal?.addEventListener('abort', handleAbort)
         })()
