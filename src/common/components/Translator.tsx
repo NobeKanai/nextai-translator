@@ -210,6 +210,39 @@ const useStyles = createUseStyles({
             },
         },
     }),
+    'editorWrapper': {
+        position: 'relative',
+    },
+    'editorResizeHandle': (props: IThemedStyleProps) => ({
+        'position': 'absolute',
+        'left': 0,
+        'right': 0,
+        'bottom': '-3px',
+        'height': '7px',
+        'cursor': 'ns-resize',
+        'zIndex': 2,
+        'display': 'flex',
+        'alignItems': 'center',
+        'justifyContent': 'center',
+        'userSelect': 'none',
+        'touchAction': 'none',
+        '&::after': {
+            content: '""',
+            width: '36px',
+            height: '3px',
+            borderRadius: '2px',
+            backgroundColor: 'transparent',
+            transition: 'background-color 150ms ease',
+        },
+        '&:hover::after': {
+            backgroundColor: props.themeType === 'dark' ? 'rgba(255, 255, 255, 0.35)' : 'rgba(0, 0, 0, 0.25)',
+        },
+    }),
+    'editorResizeHandleActive': (props: IThemedStyleProps) => ({
+        '&::after': {
+            backgroundColor: props.themeType === 'dark' ? 'rgba(255, 255, 255, 0.45)' : 'rgba(0, 0, 0, 0.35)',
+        },
+    }),
     'popupCardTranslatedContainer': (props: IThemedStyleProps) => ({
         'position': 'relative',
         'padding': '26px 16px 16px 16px',
@@ -305,6 +338,7 @@ const useStyles = createUseStyles({
         flexDirection: 'row',
         alignItems: 'center',
         gap: '12px',
+        marginTop: '4px',
     },
     'actionButton': (props: IThemedStyleProps) => ({
         color: props.theme.colors.contentSecondary,
@@ -509,7 +543,50 @@ function InnerTranslator(props: IInnerTranslatorProps) {
     })
     const [isLoading, setIsLoading] = useState(false)
     const [editableText, setEditableText] = useState('')
+    const [editorHeight, setEditorHeight] = useState<number>()
+    const [isResizingEditor, setIsResizingEditor] = useState(false)
+    const resizeCleanupRef = useRef<(() => void) | null>(null)
     const [translatedText, setTranslatedText] = useState('')
+
+    useEffect(() => {
+        return () => {
+            resizeCleanupRef.current?.()
+        }
+    }, [])
+
+    const handleEditorResizeStart = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+        if (e.button !== 0 || !editorRef.current) {
+            return
+        }
+        e.preventDefault()
+        e.stopPropagation()
+        resizeCleanupRef.current?.()
+
+        const startY = e.clientY
+        const startHeight = editorRef.current.getBoundingClientRect().height
+        const prevCursor = document.body.style.cursor
+        document.body.style.cursor = 'ns-resize'
+        setIsResizingEditor(true)
+
+        const onPointerMove = (moveEvent: PointerEvent) => {
+            const nextHeight = Math.min(Math.max(Math.round(startHeight + (moveEvent.clientY - startY)), 52), 480)
+            setEditorHeight(nextHeight)
+        }
+
+        const cleanup = () => {
+            window.removeEventListener('pointermove', onPointerMove)
+            window.removeEventListener('pointerup', cleanup)
+            window.removeEventListener('pointercancel', cleanup)
+            document.body.style.cursor = prevCursor
+            setIsResizingEditor(false)
+            resizeCleanupRef.current = null
+        }
+
+        resizeCleanupRef.current = cleanup
+        window.addEventListener('pointermove', onPointerMove)
+        window.addEventListener('pointerup', cleanup)
+        window.addEventListener('pointercancel', cleanup)
+    }, [])
     const [translatedLines, setTranslatedLines] = useState<string[]>([])
     const isWordModeRef = useRef(false)
 
@@ -1235,73 +1312,87 @@ function InnerTranslator(props: IInnerTranslatorProps) {
                     </div>
                     <div className={styles.popupCardContentContainer}>
                         <div ref={editorContainerRef} className={styles.popupCardEditorContainer}>
-                            <Textarea
-                                inputRef={editorRef}
-                                autoFocus={props.autoFocus}
-                                overrides={{
-                                    Root: {
-                                        style: ({ $isFocused }) => ({
-                                            fontSize: `${settings.fontSize}px !important`,
-                                            width: '100%',
-                                            borderRadius: '0px',
-                                            ...($isFocused && themeType === 'dark'
-                                                ? {
-                                                      borderTopColor: 'rgba(255, 255, 255, 0.4)',
-                                                      borderRightColor: 'rgba(255, 255, 255, 0.4)',
-                                                      borderBottomColor: 'rgba(255, 255, 255, 0.4)',
-                                                      borderLeftColor: 'rgba(255, 255, 255, 0.4)',
-                                                  }
-                                                : {}),
-                                        }),
-                                    },
-                                    Input: {
-                                        style: {
-                                            fontSize: `${settings.fontSize}px !important`,
-                                            lineHeight: 'max(20px, 1.3em) !important',
-                                            padding: '4px 8px',
-                                            color:
-                                                themeType === 'dark'
-                                                    ? theme.colors.contentSecondary
-                                                    : theme.colors.contentPrimary,
-                                            fontFamily: 'inherit',
-                                            textalign: 'start',
+                            <div className={styles.editorWrapper}>
+                                <Textarea
+                                    inputRef={editorRef}
+                                    autoFocus={props.autoFocus}
+                                    overrides={{
+                                        Root: {
+                                            style: ({ $isFocused }) => ({
+                                                fontSize: `${settings.fontSize}px !important`,
+                                                width: '100%',
+                                                borderRadius: '0px',
+                                                ...($isFocused && themeType === 'dark'
+                                                    ? {
+                                                          borderTopColor: 'rgba(255, 255, 255, 0.4)',
+                                                          borderRightColor: 'rgba(255, 255, 255, 0.4)',
+                                                          borderBottomColor: 'rgba(255, 255, 255, 0.4)',
+                                                          borderLeftColor: 'rgba(255, 255, 255, 0.4)',
+                                                      }
+                                                    : {}),
+                                            }),
                                         },
-                                    },
-                                }}
-                                value={editableText}
-                                size='mini'
-                                resize='vertical'
-                                rows={
-                                    props.editorRows
-                                        ? props.editorRows
-                                        : Math.min(Math.max(editableText.split('\n').length, 3), 12)
-                                }
-                                onChange={(e) => {
-                                    setEditableText(e.target.value)
-                                    if (!e.target.value) {
-                                        clearTranslation()
+                                        Input: {
+                                            style: {
+                                                fontSize: `${settings.fontSize}px !important`,
+                                                lineHeight: 'max(20px, 1.3em) !important',
+                                                padding: '4px 8px',
+                                                color:
+                                                    themeType === 'dark'
+                                                        ? theme.colors.contentSecondary
+                                                        : theme.colors.contentPrimary,
+                                                fontFamily: 'inherit',
+                                                textalign: 'start',
+                                                ...(editorHeight !== undefined ? { height: `${editorHeight}px` } : {}),
+                                            },
+                                        },
+                                    }}
+                                    value={editableText}
+                                    size='mini'
+                                    resize='none'
+                                    rows={
+                                        props.editorRows
+                                            ? props.editorRows
+                                            : Math.min(Math.max(editableText.split('\n').length, 3), 12)
                                     }
-                                }}
-                                onKeyDown={(e) => {
-                                    e.stopPropagation()
-                                    if (e.key !== 'Enter' || e.shiftKey) {
-                                        return
-                                    }
-                                    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
-                                        return
-                                    }
-                                    handleSubmit(e)
-                                }}
-                                onKeyUp={(e) => {
-                                    e.stopPropagation()
-                                }}
-                                onKeyPress={(e) => {
-                                    e.stopPropagation()
-                                    if (e.key === 'Enter' && !e.shiftKey) {
-                                        e.preventDefault()
-                                    }
-                                }}
-                            />
+                                    onChange={(e) => {
+                                        setEditableText(e.target.value)
+                                        if (!e.target.value) {
+                                            clearTranslation()
+                                        }
+                                    }}
+                                    onKeyDown={(e) => {
+                                        e.stopPropagation()
+                                        if (e.key !== 'Enter' || e.shiftKey) {
+                                            return
+                                        }
+                                        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
+                                            return
+                                        }
+                                        handleSubmit(e)
+                                    }}
+                                    onKeyUp={(e) => {
+                                        e.stopPropagation()
+                                    }}
+                                    onKeyPress={(e) => {
+                                        e.stopPropagation()
+                                        if (e.key === 'Enter' && !e.shiftKey) {
+                                            e.preventDefault()
+                                        }
+                                    }}
+                                />
+                                <div
+                                    role='separator'
+                                    aria-orientation='horizontal'
+                                    aria-label='Resize input height'
+                                    className={clsx(styles.editorResizeHandle, {
+                                        [styles.editorResizeHandleActive]: isResizingEditor,
+                                    })}
+                                    onPointerDown={handleEditorResizeStart}
+                                    onMouseDown={(e) => e.stopPropagation()}
+                                    onDoubleClick={() => setEditorHeight(undefined)}
+                                />
+                            </div>
                             <div
                                 style={{
                                     display: 'flex',
