@@ -308,5 +308,11 @@
     "Refresh models": "刷新模型列表",
     "Use {{model}}": "使用 {{model}}",
     "Dropdown languages": "下拉菜单语言",
-    "Select the languages shown in the translator dropdown menus.": "选择在主界面语言下拉菜单中显示的语言。"
+    "Select the languages shown in the translator dropdown menus.": "选择在主界面语言下拉菜单中显示的语言。",
+    "Saving...": "保存中...",
+    "Unsaved changes": "有未保存的更改",
+    "All changes saved": "更改已保存",
+    "Save failed": "保存失败",
+    "Syncing...": "同步中...",
+    "Synced": "已同步"
 }

@@ -259,5 +259,11 @@
     "Refresh models": "モデル一覧を更新",
     "Use {{model}}": "{{model}} を使用",
     "Dropdown languages": "ドロップダウンの言語",
-    "Select the languages shown in the translator dropdown menus.": "翻訳画面の言語ドロップダウンに表示する言語を選択します。"
+    "Select the languages shown in the translator dropdown menus.": "翻訳画面の言語ドロップダウンに表示する言語を選択します。",
+    "Saving...": "保存中...",
+    "Unsaved changes": "未保存の変更があります",
+    "All changes saved": "変更を保存しました",
+    "Save failed": "保存に失敗しました",
+    "Syncing...": "同期中...",
+    "Synced": "同期済み"
 }

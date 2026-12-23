@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from 'baseui-sd/button'
 import { FormControl } from 'baseui-sd/form-control'
 import { Input } from 'baseui-sd/input'
 import { Select } from 'baseui-sd/select'
+import { createUseStyles } from 'react-jss'
 import { useTranslation } from 'react-i18next'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { IoAlertCircle, IoCheckmark, IoCheckmarkCircle, IoSyncOutline } from 'react-icons/io5'
+import { useTheme } from '../hooks/useTheme'
+import { IThemedStyleProps } from '../types'
 import { getBrowser } from '../utils'
 import {
     type ConflictPreference,
@@ -34,16 +38,123 @@ interface Props {
     applySettings: (settings: SettingsChanges) => Promise<void>
 }
 
+const useStyles = createUseStyles({
+    'actionRow': {
+        display: 'flex',
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: '10px',
+        marginTop: '14px',
+    },
+    'statusGroup': {
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '4px',
+        minWidth: 0,
+        flex: '1 1 200px',
+    },
+    'statusLine': {
+        'margin': 0,
+        'display': 'inline-flex',
+        'alignItems': 'center',
+        'gap': '6px',
+        'fontSize': '12px',
+        'lineHeight': '1.4',
+        'animation': '$statusFadeIn 180ms ease-out',
+        '@media (prefers-reduced-motion: reduce)': {
+            animation: 'none',
+        },
+    },
+    'statusConfirmed': (props: IThemedStyleProps) => ({
+        color: props.theme.colors.contentPrimary,
+        fontWeight: 500,
+    }),
+    'statusMuted': (props: IThemedStyleProps) => ({
+        color: props.theme.colors.contentTertiary,
+    }),
+    'statusWarning': (props: IThemedStyleProps) => ({
+        color: props.themeType === 'dark' ? '#FCD34D' : '#B45309',
+        fontWeight: 500,
+    }),
+    'statusError': (props: IThemedStyleProps) => ({
+        color: props.themeType === 'dark' ? '#FCA5A5' : '#DC2626',
+        fontWeight: 500,
+    }),
+    'warningDot': (props: IThemedStyleProps) => ({
+        width: '7px',
+        height: '7px',
+        borderRadius: '50%',
+        flexShrink: 0,
+        backgroundColor: props.themeType === 'dark' ? '#F59E0B' : '#D97706',
+    }),
+    'timestamp': (props: IThemedStyleProps) => ({
+        margin: 0,
+        fontSize: '12px',
+        color: props.theme.colors.contentTertiary,
+    }),
+    'conflictBox': (props: IThemedStyleProps) => ({
+        marginTop: '12px',
+        padding: '10px 12px',
+        borderRadius: '4px',
+        border: `1px solid ${props.theme.colors.borderOpaque}`,
+        backgroundColor: props.theme.colors.backgroundSecondary,
+    }),
+    'conflictList': (props: IThemedStyleProps) => ({
+        margin: '0 0 10px 0',
+        paddingInlineStart: '18px',
+        fontSize: '12px',
+        color: props.theme.colors.contentSecondary,
+    }),
+    '@keyframes statusFadeIn': {
+        from: {
+            opacity: 0,
+            transform: 'translateY(2px)',
+        },
+        to: {
+            opacity: 1,
+            transform: 'translateY(0)',
+        },
+    },
+})
+
 export function WebDAVSettings({ disabled, applySettings }: Props) {
     const { t } = useTranslation()
+    const { theme, themeType } = useTheme()
+    const styles = useStyles({ theme, themeType })
+    const isDark = themeType === 'dark'
+
     const saved = useLiveQuery(async () => (await getWebDAVState()) ?? readLegacyWebDAVState() ?? null)
     const [draft, setDraft] = useState<Partial<WebDAVConnection>>({})
     const [loading, setLoading] = useState(false)
+    const [showSyncedConfirm, setShowSyncedConfirm] = useState(false)
     const [enableInterval, setEnableInterval] = useState<WebDAVInterval>()
     const [message, setMessage] = useState<SyncError | SyncConflict | 'synced'>()
     const [permissions, setPermissions] = useState<typeof import('webextension-polyfill')['permissions']>()
     const running = useRef(false)
+    const syncedTimerRef = useRef<number | null>(null)
     const schedule = saved?.schedule
+
+    const clearSyncedTimer = useCallback(() => {
+        if (syncedTimerRef.current !== null) {
+            window.clearTimeout(syncedTimerRef.current)
+            syncedTimerRef.current = null
+        }
+    }, [])
+
+    useEffect(() => {
+        return () => clearSyncedTimer()
+    }, [clearSyncedTimer])
+
+    const triggerSyncedConfirm = useCallback(() => {
+        clearSyncedTimer()
+        setShowSyncedConfirm(true)
+        syncedTimerRef.current = window.setTimeout(() => {
+            setShowSyncedConfirm(false)
+            syncedTimerRef.current = null
+        }, 2500)
+    }, [clearSyncedTimer])
+
     const intervalOptions = [
         { id: undefined, label: t('Off') },
         ...WEBDAV_INTERVALS.map((minutes) => ({
@@ -66,6 +177,8 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
     const run = async (operation: () => Promise<void>) => {
         if (running.current) return
         running.current = true
+        clearSyncedTimer()
+        setShowSyncedConfirm(false)
         setLoading(true)
         setMessage(undefined)
         try {
@@ -127,6 +240,7 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
                 })
                 setDraft(minutes || active ? {} : { password: connection.password })
                 setMessage('synced')
+                triggerSyncedConfirm()
             })
         })
 
@@ -150,6 +264,8 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
         )
 
     const edit = (field: keyof WebDAVConnection, value: string) => {
+        clearSyncedTimer()
+        setShowSyncedConfirm(false)
         setMessage(undefined)
         setDraft((previous) => ({ ...previous, [field]: value }))
     }
@@ -192,6 +308,89 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
     const fieldLabel = (text: string) => (
         <div style={{ flexShrink: 0, padding: '0.25em 0', fontSize: '1.2em', fontWeight: 600 }}>{text}</div>
     )
+
+    const statusText = conflict
+        ? messages.conflict
+        : failure?.code === 'conflict'
+        ? t('Automatic sync found a conflict. Select Sync now to review it.')
+        : failure
+        ? messages[failure.code]
+        : message === 'synced'
+        ? t('Settings synced.')
+        : ''
+
+    const statusKind: 'conflict' | 'error' | 'synced' | 'syncing' | 'none' = loading
+        ? 'syncing'
+        : conflict || failure?.code === 'conflict'
+        ? 'conflict'
+        : failure
+        ? 'error'
+        : message === 'synced'
+        ? 'synced'
+        : 'none'
+
+    const syncButtonStyle = (() => {
+        const base = {
+            minWidth: '108px',
+            borderTopWidth: '1px',
+            borderRightWidth: '1px',
+            borderBottomWidth: '1px',
+            borderLeftWidth: '1px',
+            borderTopStyle: 'solid',
+            borderRightStyle: 'solid',
+            borderBottomStyle: 'solid',
+            borderLeftStyle: 'solid',
+            transitionProperty: 'background-color, color, border-color',
+            transitionDuration: '180ms',
+            transitionTimingFunction: 'ease',
+        } as const
+
+        if (showSyncedConfirm) {
+            return isDark
+                ? {
+                      ...base,
+                      'backgroundColor': 'rgba(255, 255, 255, 0.08)',
+                      'borderTopColor': 'rgba(255, 255, 255, 0.26)',
+                      'borderRightColor': 'rgba(255, 255, 255, 0.26)',
+                      'borderBottomColor': 'rgba(255, 255, 255, 0.26)',
+                      'borderLeftColor': 'rgba(255, 255, 255, 0.26)',
+                      'color': theme.colors.contentPrimary,
+                      ':hover': { backgroundColor: 'rgba(255, 255, 255, 0.14)' },
+                      ':active': { backgroundColor: 'rgba(255, 255, 255, 0.18)' },
+                  }
+                : {
+                      ...base,
+                      'backgroundColor': theme.colors.backgroundSecondary,
+                      'borderTopColor': '#C8C8C8',
+                      'borderRightColor': '#C8C8C8',
+                      'borderBottomColor': '#C8C8C8',
+                      'borderLeftColor': '#C8C8C8',
+                      'color': theme.colors.contentPrimary,
+                      ':hover': { backgroundColor: theme.colors.backgroundTertiary },
+                      ':active': { backgroundColor: theme.colors.borderOpaque },
+                  }
+        }
+
+        return isDark
+            ? {
+                  ...base,
+                  'backgroundColor': 'rgba(255, 255, 255, 0.2)',
+                  'borderTopColor': 'rgba(255, 255, 255, 0.3)',
+                  'borderRightColor': 'rgba(255, 255, 255, 0.3)',
+                  'borderBottomColor': 'rgba(255, 255, 255, 0.3)',
+                  'borderLeftColor': 'rgba(255, 255, 255, 0.3)',
+                  'color': theme.colors.contentPrimary,
+                  ':hover': { backgroundColor: 'rgba(255, 255, 255, 0.26)' },
+                  ':active': { backgroundColor: 'rgba(255, 255, 255, 0.32)' },
+              }
+            : {
+                  ...base,
+                  borderTopColor: 'transparent',
+                  borderRightColor: 'transparent',
+                  borderBottomColor: 'transparent',
+                  borderLeftColor: 'transparent',
+              }
+    })()
 
     return (
         <section aria-label={t('WebDAV Sync')}>
@@ -245,48 +444,62 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
                     />
                 </FormControl>
             )}
-            <div
-                style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 8,
-                    marginTop: 12,
-                }}
-            >
-                <div style={{ fontSize: '0.85em' }}>
-                    {schedule && saved?.lastSuccess && (
-                        <p>
+            <div className={styles.actionRow} data-sync-state={showSyncedConfirm ? 'synced' : statusKind}>
+                <div className={styles.statusGroup}>
+                    {disabled ? (
+                        <p className={`${styles.statusLine} ${styles.statusWarning}`}>
+                            <span className={styles.warningDot} aria-hidden='true' />
+                            <span>{t('Save your settings before syncing.')}</span>
+                        </p>
+                    ) : null}
+                    <p
+                        role='status'
+                        aria-live='polite'
+                        className={
+                            statusKind === 'error'
+                                ? `${styles.statusLine} ${styles.statusError}`
+                                : statusKind === 'conflict'
+                                ? `${styles.statusLine} ${styles.statusWarning}`
+                                : statusKind === 'synced'
+                                ? `${styles.statusLine} ${
+                                      showSyncedConfirm ? styles.statusConfirmed : styles.statusMuted
+                                  }`
+                                : `${styles.statusLine} ${styles.statusMuted}`
+                        }
+                    >
+                        {statusKind === 'error' && <IoAlertCircle size={15} aria-hidden='true' />}
+                        {statusKind === 'conflict' && <span className={styles.warningDot} aria-hidden='true' />}
+                        {statusKind === 'synced' && <IoCheckmarkCircle size={15} aria-hidden='true' />}
+                        {statusKind === 'syncing' ? t('Syncing...') : statusText}
+                    </p>
+                    {saved?.lastSuccess ? (
+                        <p className={styles.timestamp}>
                             {t('Last successful sync: {{time}}', {
                                 time: new Date(saved.lastSuccess).toLocaleString(),
                             })}
                         </p>
-                    )}
+                    ) : null}
                 </div>
                 <Button
                     type='button'
                     size='compact'
                     isLoading={loading}
                     disabled={syncDisabled || loading}
+                    startEnhancer={showSyncedConfirm ? <IoCheckmark size={14} /> : <IoSyncOutline size={14} />}
+                    overrides={{
+                        BaseButton: {
+                            props: { 'aria-label': t('Sync now') },
+                            style: syncButtonStyle,
+                        },
+                    }}
                     onClick={() => void sync()}
                 >
-                    {t('Sync now')}
+                    {loading ? t('Syncing...') : showSyncedConfirm ? t('Synced') : t('Sync now')}
                 </Button>
             </div>
-            {disabled && <p>{t('Save your settings before syncing.')}</p>}
-            <p role='status'>
-                {conflict
-                    ? messages.conflict
-                    : failure?.code === 'conflict'
-                    ? t('Automatic sync found a conflict. Select Sync now to review it.')
-                    : failure
-                    ? messages[failure.code]
-                    : !schedule && message === 'synced' && t('Settings synced.')}
-            </p>
             {conflict && (
-                <>
-                    <ul>
+                <div className={styles.conflictBox}>
+                    <ul className={styles.conflictList}>
                         {conflict.items.map(({ key }) => (
                             <li key={key}>{key}</li>
                         ))}
@@ -295,6 +508,7 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
                         <Button
                             type='button'
                             size='compact'
+                            kind='secondary'
                             disabled={disabled || loading}
                             onClick={() => void sync('local', enableInterval)}
                         >
@@ -303,13 +517,14 @@ export function WebDAVSettings({ disabled, applySettings }: Props) {
                         <Button
                             type='button'
                             size='compact'
+                            kind='secondary'
                             disabled={disabled || loading}
                             onClick={() => void sync('remote', enableInterval)}
                         >
                             {t('Keep WebDAV changes')}
                         </Button>
                     </div>
-                </>
+                </div>
             )}
         </section>
     )

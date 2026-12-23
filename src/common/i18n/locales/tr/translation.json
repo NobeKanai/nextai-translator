@@ -259,5 +259,11 @@
     "Refresh models": "Model listesini yenile",
     "Use {{model}}": "{{model}} kullan",
     "Dropdown languages": "Açılır menü dilleri",
-    "Select the languages shown in the translator dropdown menus.": "Çevirici dil açılır menülerinde gösterilecek dilleri seçin."
+    "Select the languages shown in the translator dropdown menus.": "Çevirici dil açılır menülerinde gösterilecek dilleri seçin.",
+    "Saving...": "Kaydediliyor...",
+    "Unsaved changes": "Kaydedilmemiş değişiklikler",
+    "All changes saved": "Tüm değişiklikler kaydedildi",
+    "Save failed": "Kaydetme başarısız",
+    "Syncing...": "Eşitleniyor...",
+    "Synced": "Eşitlendi"
 }

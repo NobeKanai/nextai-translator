@@ -281,5 +281,11 @@
     "Refresh models": "Atualizar lista de modelos",
     "Use {{model}}": "Usar {{model}}",
     "Dropdown languages": "Idiomas nos menus suspensos",
-    "Select the languages shown in the translator dropdown menus.": "Selecione os idiomas exibidos nos menus suspensos do tradutor."
+    "Select the languages shown in the translator dropdown menus.": "Selecione os idiomas exibidos nos menus suspensos do tradutor.",
+    "Saving...": "Salvando...",
+    "Unsaved changes": "Alterações não salvas",
+    "All changes saved": "Todas as alterações salvas",
+    "Save failed": "Falha ao salvar",
+    "Syncing...": "Sincronizando...",
+    "Synced": "Sincronizado"
 }

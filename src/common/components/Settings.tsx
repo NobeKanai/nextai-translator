@@ -3,14 +3,12 @@ import _ from 'underscore'
 import { Tabs, Tab, StyledTabList, StyledTabPanel } from 'baseui-sd/tabs-motion'
 import icon from '../assets/images/icon-large.png'
 import beams from '../assets/images/beams.jpg'
-import toast from 'react-hot-toast'
 import * as utils from '../utils'
 import { Client as Styletron } from 'styletron-engine-atomic'
 import { Provider as StyletronProvider } from 'styletron-react'
 import { BaseProvider } from 'baseui-sd'
 import { Input } from 'baseui-sd/input'
 import { createForm } from './Form'
-import { Button } from 'baseui-sd/button'
 import { TranslateMode } from '../translate'
 import { Select, Value, Option, Options } from 'baseui-sd/select'
 import { Checkbox } from 'baseui-sd/checkbox'
@@ -24,7 +22,6 @@ import { IoCloseCircle, IoSettingsOutline, IoSyncOutline } from 'react-icons/io5
 import { useTranslation } from 'react-i18next'
 import AppConfig from '../../../package.json'
 import { useSettings } from '../hooks/useSettings'
-import { IoIosSave } from 'react-icons/io'
 import { useThemeType } from '../hooks/useThemeType'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { GlobalSuspense } from './GlobalSuspense'
@@ -37,6 +34,7 @@ import { builtinActionModes, CUSTOM_MODEL_ID } from '../constants'
 import useResizeObserver from 'use-resize-observer'
 import NumberInput from './NumberInput'
 import { WebDAVSettings } from './WebDAVSettings'
+import { SettingsSaveBar } from './SettingsSaveBar'
 import { settingKeys } from '../settings-schema'
 import { SyncError, type SettingsChanges } from '../webdav-sync'
 import { applyWebDAVChanges, getWebDAVState, withWebDAVLock } from '../webdav-schedule'
@@ -604,9 +602,36 @@ export function InnerSettings({ onSave, showFooter = false, showSync = false }: 
     const { t, i18n } = useTranslation()
 
     const [loading, setLoading] = useState(false)
+    const [showSavedConfirm, setShowSavedConfirm] = useState(false)
+    const [hasSavedOnce, setHasSavedOnce] = useState(false)
+    const [saveError, setSaveError] = useState<string>()
+    const savedTimerRef = useRef<number | null>(null)
     const { settings, setSettings } = useSettings()
     const [values, setValues] = useState<ISettings>(settings)
     const [prevValues, setPrevValues] = useState<ISettings>(values)
+    const isDirty = !_.isEqual(values, prevValues)
+
+    const clearSavedTimer = useCallback(() => {
+        if (savedTimerRef.current !== null) {
+            window.clearTimeout(savedTimerRef.current)
+            savedTimerRef.current = null
+        }
+    }, [])
+
+    useEffect(() => {
+        return () => clearSavedTimer()
+    }, [clearSavedTimer])
+
+    const triggerSavedConfirm = useCallback(() => {
+        clearSavedTimer()
+        setSaveError(undefined)
+        setHasSavedOnce(true)
+        setShowSavedConfirm(true)
+        savedTimerRef.current = window.setTimeout(() => {
+            setShowSavedConfirm(false)
+            savedTimerRef.current = null
+        }, 2500)
+    }, [clearSavedTimer])
 
     const valuesRef = useRef(values)
     useEffect(() => {
@@ -682,9 +707,12 @@ export function InnerSettings({ onSave, showFooter = false, showSync = false }: 
                 }
             }
 
+            clearSavedTimer()
+            setShowSavedConfirm(false)
+            setSaveError(undefined)
             setValues(nextValues)
         },
-        [form]
+        [clearSavedTimer, form]
     )
 
     const updateSavedForm = useCallback(
@@ -708,6 +736,7 @@ export function InnerSettings({ onSave, showFooter = false, showSync = false }: 
         async (data: ISettings, submitted: ISettings) => {
             if (!showWebDAV) {
                 await utils.setSettings(data)
+                updateSavedForm(data, submitted)
                 return data
             }
             // A background pull may have updated other fields after this form was opened.
@@ -730,22 +759,27 @@ export function InnerSettings({ onSave, showFooter = false, showSync = false }: 
         async (data: ISettings) => {
             const submitted = valuesRef.current
             setLoading(true)
-            const oldSettings = await utils.getSettings()
-            const saved = await saveFormSettings(data, submitted)
+            setSaveError(undefined)
+            try {
+                const oldSettings = await utils.getSettings()
+                const saved = await saveFormSettings(data, submitted)
 
-            if (saved.themeType) {
-                refreshThemeType()
+                if (saved.themeType) {
+                    refreshThemeType()
+                }
+
+                setSettings(saved)
+                onSave?.(oldSettings)
+                triggerSavedConfirm()
+            } catch (error) {
+                console.error('Failed to save settings:', error)
+                setSaveError(error instanceof Error ? error.message : String(error))
+                setShowSavedConfirm(false)
+            } finally {
+                setLoading(false)
             }
-
-            toast(t('Saved'), {
-                icon: '👍',
-                duration: 3000,
-            })
-            setLoading(false)
-            setSettings(saved)
-            onSave?.(oldSettings)
         },
-        [onSave, saveFormSettings, setSettings, refreshThemeType, t]
+        [onSave, saveFormSettings, setSettings, refreshThemeType, triggerSavedConfirm]
     )
 
     const applySyncedSettings = useCallback(
@@ -773,10 +807,28 @@ export function InnerSettings({ onSave, showFooter = false, showSync = false }: 
 
     const onBlur = useCallback(async () => {
         if (!_.isEqual(values, prevValues)) {
-            const saved = await saveFormSettings(values, values)
-            if (!showWebDAV) setPrevValues(saved)
+            try {
+                const saved = await saveFormSettings(values, values)
+                setSettings(saved)
+                setSaveError(undefined)
+                setHasSavedOnce(true)
+            } catch (error) {
+                console.error('Failed to auto-save settings:', error)
+                setSaveError(error instanceof Error ? error.message : String(error))
+            }
         }
-    }, [prevValues, saveFormSettings, showWebDAV, values])
+    }, [prevValues, saveFormSettings, setSettings, values])
+
+    useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+                event.preventDefault()
+                form.submit()
+            }
+        }
+        window.addEventListener('keydown', handleKeyDown)
+        return () => window.removeEventListener('keydown', handleKeyDown)
+    }, [form])
 
     const styles = useStyles({ theme, themeType })
 
@@ -907,51 +959,15 @@ export function InnerSettings({ onSave, showFooter = false, showSync = false }: 
     const headerOffset = navHeight ? Math.ceil(navHeight) : 127
 
     const actions = (
-        <div
-            style={{
-                position: isExtensionOptions ? 'static' : 'fixed',
-                flexShrink: 0,
-                bottom: '7px',
-                insetInlineEnd: '25px',
-                paddingTop: isExtensionOptions ? '10px' : undefined,
-                paddingBottom: isExtensionOptions ? '10px' : undefined,
-                paddingInline: isExtensionOptions ? '25px' : undefined,
-                display: 'flex',
-                alignItems: 'center',
-                flexDirection: 'row',
-                zIndex: 1000,
-                gap: 10,
-            }}
-        >
-            <div
-                style={{
-                    marginInlineEnd: 'auto',
-                }}
-            />
-            <Button
-                isLoading={loading}
-                size='mini'
-                startEnhancer={<IoIosSave size={12} />}
-                overrides={{
-                    BaseButton: {
-                        // On desktop the button sits outside the form, so it names the form it saves (#1999).
-                        props: { form: formId },
-                        // Same quiet fill as the translator's active buttons in the dark theme (#1985, #1992).
-                        style:
-                            themeType === 'dark'
-                                ? {
-                                      'backgroundColor': 'rgba(255, 255, 255, 0.2)',
-                                      'color': theme.colors.contentPrimary,
-                                      ':hover': { backgroundColor: 'rgba(255, 255, 255, 0.26)' },
-                                      ':active': { backgroundColor: 'rgba(255, 255, 255, 0.32)' },
-                                  }
-                                : {},
-                    },
-                }}
-            >
-                {t('Save')}
-            </Button>
-        </div>
+        <SettingsSaveBar
+            formId={formId}
+            isExtensionOptions={isExtensionOptions}
+            isDirty={isDirty}
+            isSaving={loading}
+            showSavedConfirm={showSavedConfirm}
+            hasSavedOnce={hasSavedOnce}
+            saveError={saveError}
+        />
     )
 
     return (

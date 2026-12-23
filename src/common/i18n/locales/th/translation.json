@@ -258,5 +258,11 @@
     "Refresh models": "รีเฟรชรายการโมเดล",
     "Use {{model}}": "ใช้ {{model}}",
     "Dropdown languages": "ภาษาในเมนูดรอปดาวน์",
-    "Select the languages shown in the translator dropdown menus.": "เลือกภาษาที่จะแสดงในเมนูดรอปดาวน์ของหน้าหลัก"
+    "Select the languages shown in the translator dropdown menus.": "เลือกภาษาที่จะแสดงในเมนูดรอปดาวน์ของหน้าหลัก",
+    "Saving...": "กำลังบันทึก...",
+    "Unsaved changes": "มีการเปลี่ยนแปลงที่ยังไม่บันทึก",
+    "All changes saved": "บันทึกการเปลี่ยนแปลงทั้งหมดแล้ว",
+    "Save failed": "บันทึกไม่สำเร็จ",
+    "Syncing...": "กำลังซิงค์...",
+    "Synced": "ซิงค์แล้ว"
 }

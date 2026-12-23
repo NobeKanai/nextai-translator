@@ -281,5 +281,11 @@
     "Refresh models": "تحديث النماذج",
     "Use {{model}}": "استخدام {{model}}",
     "Dropdown languages": "لغات القائمة المنسدلة",
-    "Select the languages shown in the translator dropdown menus.": "اختر اللغات التي تظهر في القوائم المنسدلة للغات في واجهة المترجم."
+    "Select the languages shown in the translator dropdown menus.": "اختر اللغات التي تظهر في القوائم المنسدلة للغات في واجهة المترجم.",
+    "Saving...": "جارٍ الحفظ...",
+    "Unsaved changes": "تغييرات غير محفوظة",
+    "All changes saved": "تم حفظ جميع التغييرات",
+    "Save failed": "فشل الحفظ",
+    "Syncing...": "جارٍ المزامنة...",
+    "Synced": "تمت المزامنة"
 }
